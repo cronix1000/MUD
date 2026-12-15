@@ -28,6 +28,8 @@ const options = ref<Array<{ text: string; targetNode: string; luaCallback: strin
 const idleText = ref('')
 const combatText = ref('')
 const deathText = ref('')
+const toast = useToast()
+const { dirty, markLoaded, markRaw } = useDraftDirty(() => [text.value, options.value, idleText.value, combatText.value, deathText.value, parentId.value])
 
 watchEffect(() => {
   const d = currentDoc.value
@@ -44,6 +46,7 @@ watchEffect(() => {
   idleText.value = Array.isArray(d.idle) ? d.idle.map(String).join('\n') : ''
   combatText.value = Array.isArray(d.combat) ? d.combat.map(String).join('\n') : ''
   deathText.value = Array.isArray(d.death) ? d.death.map(String).join('\n') : ''
+  markLoaded()
 })
 
 const columns: EntityArrayColumn[] = [
@@ -75,7 +78,6 @@ const linkingMobs = computed(() =>
 
 const saving = ref(false)
 const error = ref<string | null>(null)
-const success = ref<string | null>(null)
 
 const showRaw = ref(false)
 const rawText = ref('')
@@ -92,6 +94,7 @@ function applyRaw() {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error('doc must be a JSON object')
     }
+    markRaw()
     currentDoc.value = parsed
     rawError.value = null
     showRaw.value = false
@@ -107,7 +110,6 @@ function splitLines(raw: string): string[] {
 async function save() {
   saving.value = true
   error.value = null
-  success.value = null
   try {
     const next: Record<string, unknown> = { ...currentDoc.value }
     if (isNode.value) {
@@ -136,7 +138,7 @@ async function save() {
       method: 'PUT',
       body: { doc: next, parent_id: parentId.value.trim() || null },
     })
-    success.value = 'Saved.'
+    toast.success('Saved')
     await refresh()
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string }; message?: string }
@@ -149,44 +151,43 @@ async function save() {
 
 <template>
   <div class="space-y-4">
-    <div class="flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <button class="text-sky-400 hover:underline text-sm" @click="emit('close')">← back</button>
-        <h2 class="text-xl font-semibold font-mono truncate">{{ props.entityId }} <span class="text-neutral-500 text-sm">({{ isNode ? 'dialogue node' : 'voice set' }})</span></h2>
-      </div>
-      <div class="flex items-center gap-2">
-        <button class="px-3 py-1.5 rounded bg-neutral-800 hover:bg-neutral-700 text-sm" @click="openRaw">Raw JSON</button>
-        <button class="px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-sm disabled:opacity-50" :disabled="saving" @click="save">
-          {{ saving ? 'Saving…' : 'Save' }}
-        </button>
-      </div>
-    </div>
+    <UiEditorBar
+      :title="props.entityId"
+      :subtitle="isNode ? 'dialogue node' : 'voice set'"
+      :dirty="dirty"
+      :saving="saving"
+      @back="emit('close')"
+      @save="save"
+    >
+      <template #actions>
+        <button type="button" @click="openRaw">Raw JSON</button>
+      </template>
+    </UiEditorBar>
 
-    <div v-if="error" class="bg-red-900/40 border border-red-700 rounded px-3 py-2 text-sm text-red-200">{{ error }}</div>
-    <div v-if="success" class="bg-emerald-900/40 border border-emerald-700 rounded px-3 py-2 text-sm text-emerald-200">{{ success }}</div>
+    <div v-if="error" class="notice notice-error">{{ error }}</div>
 
-    <div v-if="showRaw" class="bg-neutral-900 border border-neutral-800 rounded p-4 space-y-2">
+    <div v-if="showRaw" class="p-4 space-y-2 panel">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-semibold">Raw document</h3>
+        <h3 class="font-bold">Raw document</h3>
         <div class="flex gap-2">
-          <button class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 rounded" @click="applyRaw">Apply</button>
-          <button class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 rounded" @click="showRaw = false">Cancel</button>
+          <button class="" @click="applyRaw">Apply</button>
+          <button class="" @click="showRaw = false">Cancel</button>
         </div>
       </div>
-      <textarea v-model="rawText" rows="14" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs font-mono"></textarea>
-      <p v-if="rawError" class="text-xs text-red-300">{{ rawError }}</p>
+      <textarea v-model="rawText" rows="14" class="w-full font-mono"></textarea>
+      <p v-if="rawError" class="text-error">{{ rawError }}</p>
     </div>
 
     <template v-if="isNode">
-      <div class="bg-neutral-900 border border-neutral-800 rounded p-4">
-        <h3 class="text-sm font-semibold mb-2">Node text</h3>
+      <div class="p-4 panel">
+        <h3 class="font-bold mb-2">Node text</h3>
         <AdminWikiText v-model="text" :rows="4" />
-        <p class="mt-2 text-xs text-neutral-500">What the NPC says when this node opens. Mobs reach it via <span class="font-mono">dialogue_root</span> or another node's option.</p>
+        <p class="mt-2 text-dim">What the NPC says when this node opens. Mobs reach it via <span class="font-mono">dialogue_root</span> or another node's option.</p>
       </div>
 
-      <div class="bg-neutral-900 border border-neutral-800 rounded p-4">
-        <h3 class="text-sm font-semibold mb-2">Options</h3>
-        <p class="text-xs text-neutral-500 mb-3">Each row is <span class="font-mono">{ text, targetNode, luaCallback }</span>. <span class="font-mono">targetNode</span> is another dialogue node id or the literal <span class="font-mono">EXIT</span>. An empty list behaves as a single "Close → EXIT".</p>
+      <div class="p-4 panel">
+        <h3 class="font-bold mb-2">Options</h3>
+        <p class="text-dim mb-3">Each row is <span class="font-mono">{ text, targetNode, luaCallback }</span>. <span class="font-mono">targetNode</span> is another dialogue node id or the literal <span class="font-mono">EXIT</span>. An empty list behaves as a single "Close → EXIT".</p>
         <AdminEntityArrayField
           :model-value="options"
           :columns="columns"
@@ -198,50 +199,50 @@ async function save() {
     </template>
 
     <template v-else>
-      <div class="bg-neutral-900 border border-neutral-800 rounded p-4 space-y-3">
-        <h3 class="text-sm font-semibold">Voice barks</h3>
-        <p class="text-xs text-neutral-500">Random one-liners for mobs. One line per entry; blank lines are dropped.</p>
-        <label class="block text-sm">
-          <span class="block text-neutral-400 mb-1">idle</span>
-          <textarea v-model="idleText" rows="4" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm" placeholder="The goblin scratches its ear." />
+      <div class="p-4 space-y-3 panel">
+        <h3 class="font-bold">Voice barks</h3>
+        <p class="text-dim">Random one-liners for mobs. One line per entry; blank lines are dropped.</p>
+        <label class="block">
+          <span class="block mb-1">idle</span>
+          <textarea v-model="idleText" rows="4" class="w-full" placeholder="The goblin scratches its ear." />
         </label>
-        <label class="block text-sm">
-          <span class="block text-neutral-400 mb-1">combat</span>
-          <textarea v-model="combatText" rows="4" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm" placeholder="The goblin snarls!" />
+        <label class="block">
+          <span class="block mb-1">combat</span>
+          <textarea v-model="combatText" rows="4" class="w-full" placeholder="The goblin snarls!" />
         </label>
-        <label class="block text-sm">
-          <span class="block text-neutral-400 mb-1">death</span>
-          <textarea v-model="deathText" rows="4" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm" placeholder="The goblin collapses." />
+        <label class="block">
+          <span class="block mb-1">death</span>
+          <textarea v-model="deathText" rows="4" class="w-full" placeholder="The goblin collapses." />
         </label>
       </div>
     </template>
 
-    <div class="bg-neutral-900 border border-neutral-800 rounded p-4">
-      <h3 class="text-sm font-semibold mb-2">Advanced</h3>
-      <label class="block text-sm">
-        <span class="block text-neutral-400 mb-1">parent_id (prototype inheritance)</span>
-        <input v-model="parentId" placeholder="dialogue id to inherit from" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm" />
+    <div class="p-4 panel">
+      <h3 class="font-bold mb-2">Advanced</h3>
+      <label class="block">
+        <span class="block mb-1">parent_id (prototype inheritance)</span>
+        <input v-model="parentId" placeholder="dialogue id to inherit from" class="w-full font-mono" />
       </label>
     </div>
 
-    <div class="bg-neutral-900 border border-neutral-800 rounded p-4 space-y-3">
-      <h3 class="text-sm font-semibold">Linked from</h3>
+    <div class="p-4 space-y-3 panel">
+      <h3 class="font-bold">Linked from</h3>
       <div>
-        <p class="text-xs text-neutral-500 mb-1">Nodes with an option pointing here</p>
-        <p v-if="!linkingNodes.length" class="text-xs text-neutral-600">None.</p>
+        <p class="text-dim mb-1">Nodes with an option pointing here</p>
+        <p v-if="!linkingNodes.length" class="text-dim">None.</p>
         <ul v-else class="space-y-1">
           <li v-for="n in linkingNodes" :key="n.entity_id">
-            <NuxtLink :to="`/entities/dialogue/${encodeURIComponent(n.entity_id)}`" class="text-sky-400 hover:underline text-sm font-mono">{{ n.entity_id }}</NuxtLink>
+            <NuxtLink :to="`/entities/dialogue/${encodeURIComponent(n.entity_id)}`" class="text-link hover:underline font-mono">{{ n.entity_id }}</NuxtLink>
           </li>
         </ul>
       </div>
       <div>
-        <p class="text-xs text-neutral-500 mb-1">Mobs using this as their dialogue_root</p>
-        <p v-if="!linkingMobs.length" class="text-xs text-neutral-600">None.</p>
+        <p class="text-dim mb-1">Mobs using this as their dialogue_root</p>
+        <p v-if="!linkingMobs.length" class="text-dim">None.</p>
         <ul v-else class="space-y-1">
           <li v-for="m in linkingMobs" :key="m.entity_id">
-            <NuxtLink :to="`/entities/mob/${encodeURIComponent(m.entity_id)}`" class="text-sky-400 hover:underline text-sm font-mono">{{ m.entity_id }}</NuxtLink>
-            <span v-if="m.doc?.name" class="text-neutral-500 text-sm"> — {{ m.doc.name }}</span>
+            <NuxtLink :to="`/entities/mob/${encodeURIComponent(m.entity_id)}`" class="text-link hover:underline font-mono">{{ m.entity_id }}</NuxtLink>
+            <span v-if="m.doc?.name" class="text-dim"> — {{ m.doc.name }}</span>
           </li>
         </ul>
       </div>

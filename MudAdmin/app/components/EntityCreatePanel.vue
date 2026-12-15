@@ -160,7 +160,7 @@ async function create() {
   const newId = buildId()
   const doc = buildDoc()
   if (!newId || !doc) {
-    error.value = isRoom.value || isZone.value ? 'region and name are required' : 'id and name are required'
+    error.value = isRoom.value || isZone.value ? 'Region and name are required' : 'Id and name are required'
     return
   }
   creating.value = true
@@ -176,135 +176,123 @@ async function create() {
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string } }
     error.value = err.data?.statusMessage ?? 'Create failed'
+    toast.error(error.value)
   } finally {
     creating.value = false
   }
 }
 
 const showParent = computed(() => !isRoom.value && !isZone.value && !isDialogue.value)
+
+const dialogTitle = computed(() => `New ${schema.value.singular}`)
 </script>
 
 <template>
-  <div class="fixed inset-0 z-[90] flex items-start justify-center bg-black/60 p-4 overflow-auto" @click.self="$emit('close')">
-    <div class="bg-neutral-900 border border-neutral-700 rounded-lg w-full max-w-2xl mt-12 p-4 space-y-4" role="dialog" aria-modal="true">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-semibold">New {{ schema.singular.toLowerCase() }}</h3>
-        <button class="text-sm text-neutral-400 hover:text-neutral-200" @click="$emit('close')">close</button>
-      </div>
+  <UiDialog :title="dialogTitle" width="760px" icon="document" @close="$emit('close')">
+    <div class="dialog-body flex-col max-h-[60vh] overflow-y-auto">
+      <template v-if="isDialogue">
+        <div class="flex gap-2">
+          <button
+            type="button"
+            :class="dialogueMode === 'node' ? 'is-toggled' : ''"
+            @click="dialogueMode = 'node'"
+          >Dialogue node</button>
+          <button
+            type="button"
+            :class="dialogueMode === 'voice' ? 'is-toggled' : ''"
+            @click="dialogueMode = 'voice'"
+          >Voice set</button>
+        </div>
+        <p class="text-dim">
+          <template v-if="dialogueMode === 'node'">A node is one NPC speech with player options linking to other nodes (or EXIT).</template>
+          <template v-else>A voice set is a bag of random idle/combat/death barks for mobs.</template>
+        </p>
+      </template>
 
-      <div v-if="isDialogue" class="flex gap-2">
-        <button
-          class="px-3 py-1 rounded border text-sm"
-          :class="dialogueMode === 'node' ? 'border-emerald-600 bg-emerald-900/40 text-emerald-200' : 'border-neutral-700 hover:bg-neutral-800'"
-          @click="dialogueMode = 'node'"
-        >Dialogue node</button>
-        <button
-          class="px-3 py-1 rounded border text-sm"
-          :class="dialogueMode === 'voice' ? 'border-emerald-600 bg-emerald-900/40 text-emerald-200' : 'border-neutral-700 hover:bg-neutral-800'"
-          @click="dialogueMode = 'voice'"
-        >Voice set</button>
-      </div>
-      <p v-if="isDialogue" class="text-xs text-neutral-500">
-        <template v-if="dialogueMode === 'node'">A node is one NPC speech with player options linking to other nodes (or EXIT).</template>
-        <template v-else>A voice set is a bag of random idle/combat/death barks for mobs.</template>
-      </p>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <label v-if="isRoom || isZone" class="block text-sm">
-          <span class="block text-neutral-400 mb-1">region</span>
-          <select v-model="roomRegion" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm">
+      <div class="grid grid-cols-[160px_1fr] gap-2 items-center">
+        <template v-if="isRoom || isZone">
+          <label class="font-mono" for="create-region">Region <span class="text-error">*</span></label>
+          <select id="create-region" v-model="roomRegion" class="w-full font-mono">
             <option value="">— pick a region —</option>
             <option v-for="r in regionsData?.rows ?? []" :key="r.entity_id" :value="r.entity_id">{{ r.entity_id }}{{ typeof r.doc.name === 'string' && r.doc.name ? ' — ' + r.doc.name : '' }}</option>
           </select>
-        </label>
-
-        <label v-if="isRoom" class="block text-sm">
-          <span class="block text-neutral-400 mb-1">room_id (auto)</span>
-          <input :value="roomRegion ? suggestedRoomId ?? '…' : ''" disabled class="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-1 font-mono text-sm opacity-60" />
-        </label>
-
-        <label v-if="isZone" class="block text-sm">
-          <span class="block text-neutral-400 mb-1">zone_id (auto)</span>
-          <input :value="roomRegion ? suggestedZoneId ?? '…' : ''" disabled class="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-1 font-mono text-sm opacity-60" />
-        </label>
-
-        <label v-if="!isRoom && !isZone" class="block text-sm">
-          <span class="block text-neutral-400 mb-1">{{ schema.idLabel }}</span>
-          <input v-model="id" :placeholder="schema.idPlaceholder ?? ''" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm" @keydown.enter="create" />
-        </label>
-
-        <label v-if="!isDialogue" class="block text-sm">
-          <span class="block text-neutral-400 mb-1">name</span>
-          <input v-model="name" placeholder="Entry Hall" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm" @keydown.enter="create" />
-        </label>
-
-        <label v-if="isDialogue && dialogueMode === 'node'" class="block text-sm">
-          <span class="block text-neutral-400 mb-1">opening text</span>
-          <input v-model="dialogueText" placeholder="Welcome to my forge, traveler." class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm" @keydown.enter="create" />
-        </label>
-
-        <label v-if="isRoom" class="block text-sm">
-          <span class="block text-neutral-400 mb-1">terrain</span>
-          <input v-model="roomTerrain" list="create-panel-terrains" placeholder="grass" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm" />
-          <datalist id="create-panel-terrains">
-            <option v-for="t in terrainSymbols" :key="t" :value="t" />
-          </datalist>
-        </label>
-
-        <div v-if="isRoom" class="grid grid-cols-2 gap-3">
-          <label class="block text-sm">
-            <span class="block text-neutral-400 mb-1">width</span>
-            <input v-model.number="roomWidth" type="number" min="1" max="200" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm" />
-          </label>
-          <label class="block text-sm">
-            <span class="block text-neutral-400 mb-1">height</span>
-            <input v-model.number="roomHeight" type="number" min="1" max="200" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm" />
-          </label>
-        </div>
-
-        <label v-if="isRoom" class="block text-sm md:col-span-2">
-          <span class="block text-neutral-400 mb-1">description</span>
-          <input v-model="description" placeholder="A dusty entrance." class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm" @keydown.enter="create" />
-        </label>
-
-        <template v-if="isMob && !parentId">
-          <label class="block text-sm">
-            <span class="block text-neutral-400 mb-1">char</span>
-            <input v-model="mobChar" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm" />
-          </label>
-          <label class="block text-sm">
-            <span class="block text-neutral-400 mb-1">hp</span>
-            <input v-model.number="mobHp" type="number" min="1" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm" />
-          </label>
-          <label class="block text-sm">
-            <span class="block text-neutral-400 mb-1">level</span>
-            <input v-model.number="mobLevel" type="number" min="1" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm" />
-          </label>
-          <label class="block text-sm">
-            <span class="block text-neutral-400 mb-1">ai</span>
-            <input v-model="mobAi" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm" />
-          </label>
         </template>
 
-        <label v-if="showParent" class="block text-sm md:col-span-2">
-          <span class="block text-neutral-400 mb-1">parent (optional — inherit from another {{ schema.singular.toLowerCase() }})</span>
-          <select v-model="parentId" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm">
+        <template v-if="isRoom">
+          <label class="font-mono" for="create-room-id">Room Id (auto)</label>
+          <input id="create-room-id" :value="roomRegion ? suggestedRoomId ?? '…' : ''" disabled class="w-full font-mono" />
+        </template>
+
+        <template v-if="isZone">
+          <label class="font-mono" for="create-zone-id">Zone Id (auto)</label>
+          <input id="create-zone-id" :value="roomRegion ? suggestedZoneId ?? '…' : ''" disabled class="w-full font-mono" />
+        </template>
+
+        <template v-if="!isRoom && !isZone">
+          <label class="font-mono" for="create-id">{{ schema.idLabel }} <span class="text-error">*</span></label>
+          <input id="create-id" v-model="id" :placeholder="schema.idPlaceholder ?? ''" class="w-full font-mono" @keydown.enter="create" />
+        </template>
+
+        <template v-if="!isDialogue">
+          <label class="font-mono" for="create-name">Name <span class="text-error">*</span></label>
+          <input id="create-name" v-model="name" placeholder="Entry Hall" class="w-full" @keydown.enter="create" />
+        </template>
+
+        <template v-if="isDialogue && dialogueMode === 'node'">
+          <label class="font-mono" for="create-dialogue-text">Opening text</label>
+          <input id="create-dialogue-text" v-model="dialogueText" placeholder="Welcome to my forge, traveler." class="w-full" @keydown.enter="create" />
+        </template>
+
+        <template v-if="isRoom">
+          <label class="font-mono" for="create-terrain">Terrain</label>
+          <input id="create-terrain" v-model="roomTerrain" list="create-panel-terrains" placeholder="grass" class="w-full font-mono" />
+          <datalist id="create-panel-terrains">
+            <option v-for="t in terrainSymbols" :key="t" :value="t"></option>
+          </datalist>
+
+          <label class="font-mono" for="create-width">Width</label>
+          <input id="create-width" v-model.number="roomWidth" type="number" min="1" max="200" class="w-full" />
+
+          <label class="font-mono" for="create-height">Height</label>
+          <input id="create-height" v-model.number="roomHeight" type="number" min="1" max="200" class="w-full" />
+
+          <label class="font-mono" for="create-description">Description</label>
+          <input id="create-description" v-model="description" placeholder="A dusty entrance." class="w-full" @keydown.enter="create" />
+        </template>
+
+        <template v-if="isMob && !parentId">
+          <label class="font-mono" for="create-mob-char">Char</label>
+          <input id="create-mob-char" v-model="mobChar" class="w-full font-mono" />
+
+          <label class="font-mono" for="create-mob-hp">HP</label>
+          <input id="create-mob-hp" v-model.number="mobHp" type="number" min="1" class="w-full" />
+
+          <label class="font-mono" for="create-mob-level">Level</label>
+          <input id="create-mob-level" v-model.number="mobLevel" type="number" min="1" class="w-full" />
+
+          <label class="font-mono" for="create-mob-ai">AI</label>
+          <input id="create-mob-ai" v-model="mobAi" class="w-full font-mono" />
+        </template>
+
+        <template v-if="showParent">
+          <label class="font-mono" for="create-parent">Parent <span class="text-dim">(optional — inherit from another {{ schema.singular.toLowerCase() }})</span></label>
+          <select id="create-parent" v-model="parentId" class="w-full font-mono">
             <option value="">— none —</option>
             <option v-for="r in sameType?.rows ?? []" :key="r.entity_id" :value="r.entity_id">{{ r.entity_id }}{{ typeof r.doc.name === 'string' && r.doc.name ? ' — ' + r.doc.name : '' }}</option>
           </select>
-        </label>
+        </template>
       </div>
 
-      <p v-if="isRoom" class="text-xs text-neutral-500">room_id is the next free id for the region. Layout starts as a blank grid — paint it in the editor.</p>
+      <p v-if="isRoom" class="text-dim">Room Id is the next free id for the region. The layout starts as a blank grid — paint it in the editor.</p>
 
-      <p v-if="error" class="text-xs text-red-300">{{ error }}</p>
-
-      <div class="flex justify-end gap-2">
-        <UiButton size="sm" @click="$emit('close')">Cancel</UiButton>
-        <UiButton size="sm" variant="primary" :loading="creating" :disabled="!ready" @click="create">
-          {{ creating ? 'Creating…' : `Create ${schema.singular.toLowerCase()}` }}
-        </UiButton>
-      </div>
+      <p v-if="error" class="notice notice-error">{{ error }}</p>
     </div>
-  </div>
+
+    <div class="dialog-actions">
+      <UiButton @click="$emit('close')">Cancel</UiButton>
+      <UiButton variant="primary" :loading="creating" :disabled="!ready" @click="create">
+        {{ creating ? 'Creating…' : `Create ${schema.singular}` }}
+      </UiButton>
+    </div>
+  </UiDialog>
 </template>

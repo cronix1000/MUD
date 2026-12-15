@@ -6,5 +6,5 @@ await navigateTo(`/entities/loot_table/${encodeURIComponent(tableId)}`, { replac
 </script>
 
 <template>
-  <div class="text-neutral-400">Loot table moved to <NuxtLink :to="`/entities/loot_table/${encodeURIComponent(tableId)}`" class="text-sky-400 hover:underline">/entities/loot_table/{{ tableId }}</NuxtLink></div>
+  <div class="">Loot table moved to <NuxtLink :to="`/entities/loot_table/${encodeURIComponent(tableId)}`" class="text-link hover:underline">/entities/loot_table/{{ tableId }}</NuxtLink></div>
 </template>

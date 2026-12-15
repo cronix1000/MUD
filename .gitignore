@@ -18,6 +18,11 @@ vcpkg_installed/
 *.db
 *.db-journal
 
+# C# server (MudServer)
+bin/
+obj/
+.vs/
+
 # Python gateway
 .venv/
 __pycache__/

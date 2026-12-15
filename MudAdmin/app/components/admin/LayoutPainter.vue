@@ -1,100 +1,110 @@
 <script setup lang="ts">
-import { ansiToCss, ansiToForeground } from '~/utils/ansi'
+import { ansiToCss } from '~/utils/ansi'
 import AsciiGridPreview from './AsciiGridPreview.vue'
 import type { Terrain, SpawnMarker } from './AsciiGridPreview.vue'
 
-const props = defineProps<{
-  layout: string[]
+const props = withDefaults(defineProps<{
+  modelValue: string[]
   terrain: Terrain[]
   width: number
   height: number
+  defaultTile?: string
   spawns?: SpawnMarker[]
-}>()
+  entryX?: number | null
+  entryY?: number | null
+}>(), {
+  defaultTile: '.',
+  spawns: () => [],
+  entryX: null,
+  entryY: null,
+})
 
 const emit = defineEmits<{
-  'update:layout': [string[]]
+  'update:modelValue': [string[]]
+  'edit-text': [string]
 }>()
 
-const selectedChar = ref<string>('.')
+const selectedChar = ref('.')
 const cursorX = ref(0)
 const cursorY = ref(0)
 const isPainting = ref(false)
-const paintMode = ref<'paint' | 'erase'>('paint')
+const eraseMode = ref(false)
 const eyedropper = ref(false)
-const lastPainted = ref<string>('')
+const lastPainted = ref('')
+const textOpen = ref(false)
+const textValue = ref('')
+const textarea = ref<HTMLTextAreaElement | null>(null)
+const gridEl = ref<HTMLElement | null>(null)
+
+const palette = computed(() => props.terrain.filter((t) => t.symbol))
+
+const floorTile = computed(() => (
+  palette.value.find((t) => t.symbol === props.defaultTile)
+  ?? palette.value.find((t) => t.symbol === '.')
+  ?? { symbol: props.defaultTile, name: 'floor', color: null }
+))
+
+watch(() => props.defaultTile, (tile) => {
+  if (selectedChar.value !== '.' || !palette.value.some((t) => t.symbol === '.')) selectedChar.value = tile
+}, { immediate: true })
 
 function pickTile(symbol: string) {
-  if (selectedChar.value === symbol) {
-    selectedChar.value = '.'
-  } else {
-    selectedChar.value = symbol
-  }
+  selectedChar.value = symbol
   eyedropper.value = false
-  paintMode.value = 'paint'
-}
-
-function clearSelection() {
-  selectedChar.value = '.'
-  eyedropper.value = false
+  eraseMode.value = false
 }
 
 function clampCursor() {
-  if (cursorX.value >= props.width) cursorX.value = Math.max(0, props.width - 1)
-  if (cursorY.value >= props.height) cursorY.value = Math.max(0, props.height - 1)
-  if (cursorX.value < 0) cursorX.value = 0
-  if (cursorY.value < 0) cursorY.value = 0
+  cursorX.value = Math.max(0, Math.min(Math.max(props.width - 1, 0), cursorX.value))
+  cursorY.value = Math.max(0, Math.min(Math.max(props.height - 1, 0), cursorY.value))
 }
 
-function ensureRows(rows: string[]): string[] {
-  const out = rows.map((r) => r)
-  while (out.length < props.height) out.push('.')
-  return out
+watch(() => [props.width, props.height], clampCursor)
+
+function getCell(rows: string[], x: number, y: number): string {
+  return [...(rows[y] ?? '')][x] ?? ' '
 }
 
 function setCell(rows: string[], x: number, y: number, ch: string): string[] {
-  const out = ensureRows(rows)
-  const row = out[y] ?? ''
-  let next = row
-  while (next.length < props.width) next += '.'
-  if (x < next.length) next = next.slice(0, x) + ch + next.slice(x + 1)
-  out[y] = next
-  return out
-}
-
-function getCell(rows: string[], x: number, y: number): string {
-  return (rows[y] ?? '')[x] ?? ' '
+  const out = rows.map((r) => [...r])
+  while (out.length < props.height) out.push([])
+  const row = out[y] ?? []
+  while (row.length < props.width) row.push('.')
+  row[x] = ch
+  out[y] = row
+  return out.map((r) => r.join(''))
 }
 
 function paintAt(x: number, y: number) {
-  const ch = paintMode.value === 'erase' ? ' ' : selectedChar.value
+  const ch = eraseMode.value ? props.defaultTile : selectedChar.value
   const key = `${x},${y},${ch}`
   if (key === lastPainted.value) return
   lastPainted.value = key
-  emit('update:layout', setCell(props.layout, x, y, ch))
+  emit('update:modelValue', setCell(props.modelValue, x, y, ch))
 }
 
 function eyedropAt(x: number, y: number) {
-  const ch = getCell(props.layout, x, y)
-  selectedChar.value = ch === ' ' ? '.' : ch
+  const ch = getCell(props.modelValue, x, y)
+  selectedChar.value = ch === ' ' ? props.defaultTile : ch
   eyedropper.value = false
-  paintMode.value = 'paint'
+  eraseMode.value = false
 }
 
 function onCellMouseDown(x: number, y: number, e: MouseEvent) {
   cursorX.value = x
   cursorY.value = y
   if (e.button === 2) {
-    paintMode.value = 'erase'
+    eraseMode.value = true
     isPainting.value = true
     paintAt(x, y)
     return
   }
+  if (e.button !== 0) return
   if (eyedropper.value) {
     eyedropAt(x, y)
     return
   }
   isPainting.value = true
-  paintMode.value = 'paint'
   paintAt(x, y)
 }
 
@@ -109,12 +119,17 @@ function onMouseUp() {
   lastPainted.value = ''
 }
 
-function onGlobalKeyDown(e: KeyboardEvent) {
-  const target = e.target as HTMLElement | null
-  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
+function isTypingTarget(e: KeyboardEvent) {
+  const el = e.target as HTMLElement | null
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.tagName === 'BUTTON' || el.isContentEditable)
+}
+
+function onKeydown(e: KeyboardEvent) {
+  if (isTypingTarget(e) || e.ctrlKey || e.metaKey || e.altKey) return
 
   if (e.key === 'Escape') {
-    clearSelection()
+    eyedropper.value = false
+    eraseMode.value = false
     return
   }
   if (e.key === 'i' || e.key === 'I') {
@@ -122,11 +137,16 @@ function onGlobalKeyDown(e: KeyboardEvent) {
     return
   }
   if (e.key === '[') {
-    paintMode.value = 'paint'
+    eraseMode.value = false
     return
   }
   if (e.key === ']') {
-    paintMode.value = 'erase'
+    eraseMode.value = true
+    return
+  }
+  if (e.key === ' ') {
+    e.preventDefault()
+    pickTile(props.defaultTile)
     return
   }
 
@@ -138,121 +158,130 @@ function onGlobalKeyDown(e: KeyboardEvent) {
   else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') dy = 1
   if (dx !== 0 || dy !== 0) {
     e.preventDefault()
-    cursorX.value = Math.max(0, Math.min(props.width - 1, cursorX.value + dx))
-    cursorY.value = Math.max(0, Math.min(props.height - 1, cursorY.value + dy))
+    cursorX.value = Math.max(0, Math.min(Math.max(props.width - 1, 0), cursorX.value + dx))
+    cursorY.value = Math.max(0, Math.min(Math.max(props.height - 1, 0), cursorY.value + dy))
     if (e.shiftKey) paintAt(cursorX.value, cursorY.value)
+    nextTick(() => gridEl.value?.querySelector('.is-cursor')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
     return
   }
 
-  const tile = props.terrain.find((t) => t.symbol.toLowerCase() === e.key.toLowerCase())
+  const tile = palette.value.find((t) => t.symbol === e.key)
   if (tile) {
     pickTile(tile.symbol)
     return
   }
   if (e.key === '.') {
     pickTile('.')
-    return
-  }
-  if (e.key === ' ' || e.key === 'Spacebar') {
-    pickTile(' ')
-    return
   }
 }
 
-onMounted(() => {
-  window.addEventListener('keydown', onGlobalKeyDown)
-  window.addEventListener('mouseup', onMouseUp)
+onMounted(() => window.addEventListener('mouseup', onMouseUp))
+onBeforeUnmount(() => window.removeEventListener('mouseup', onMouseUp))
+
+watch(textOpen, (open) => {
+  if (open) textValue.value = props.modelValue.join('\n')
 })
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onGlobalKeyDown)
-  window.removeEventListener('mouseup', onMouseUp)
+
+watch(() => props.modelValue, (rows) => {
+  if (document.activeElement !== textarea.value) textValue.value = rows.join('\n')
 })
+
+function onTextInput(e: Event) {
+  const value = (e.target as HTMLTextAreaElement).value
+  textValue.value = value
+  emit('edit-text', value)
+}
 
 const cursorColLabel = computed(() => String.fromCharCode(65 + (cursorX.value % 26)))
 
-const currentCell = computed(() => getCell(props.layout, cursorX.value, cursorY.value))
+const currentCell = computed(() => getCell(props.modelValue, cursorX.value, cursorY.value))
 const currentTile = computed(() => {
   const ch = currentCell.value
-  if (ch === ' ') return { name: 'void', symbol: ' ' }
-  return props.terrain.find((t) => t.symbol === ch) ?? { name: 'unknown', symbol: ch }
+  if (ch === ' ' || ch === props.defaultTile) return floorTile.value
+  return palette.value.find((t) => t.symbol === ch) ?? { symbol: ch, name: 'not in the tile palette', color: null }
 })
+
+const hasGrid = computed(() => props.width > 0 && props.height > 0)
 </script>
 
 <template>
-  <div class="space-y-3" @contextmenu.prevent>
-    <div class="flex flex-wrap items-center gap-2">
+  <div class="space-y-2" @keydown="onKeydown" @contextmenu.prevent>
+    <div class="toolbar">
       <button
-        class="w-8 h-8 inline-flex items-center justify-center font-mono rounded border-2 transition-all"
-        :class="selectedChar === ' ' ? 'border-emerald-400 shadow-[0_0_0_2px_rgba(16,185,129,0.4)] -translate-y-0.5' : 'border-neutral-700 bg-neutral-950 hover:border-neutral-500'"
-        :title="selectedChar === ' ' ? 'void (click again to deselect)' : 'paint with void'"
-        @click="pickTile(' ')"
-      >
-        <span class="text-neutral-500">·</span>
-      </button>
-      <button
-        v-for="t in terrain"
+        v-for="t in palette"
         :key="t.symbol"
-        class="w-8 h-8 inline-flex items-center justify-center font-mono rounded border-2 transition-all"
-        :class="selectedChar === t.symbol ? 'border-emerald-400 shadow-[0_0_0_2px_rgba(16,185,129,0.4)] -translate-y-0.5' : 'border-neutral-700 hover:border-neutral-500'"
-        :title="`${t.name}${selectedChar === t.symbol ? ' (click again to deselect)' : ''}`"
-        :style="{ background: '#1a1a1a', color: ansiToCss(t.color) }"
+        type="button"
+        class="tile-chip"
+        :class="{ 'is-toggled': !eraseMode && selectedChar === t.symbol }"
+        :style="{ color: ansiToCss(t.color) }"
+        :title="`${t.symbol} — ${t.name}`"
         @click="pickTile(t.symbol)"
-      >
-        {{ t.symbol === ' ' ? '·' : t.symbol }}
-      </button>
-      <span class="text-neutral-700 mx-1">|</span>
+      >{{ t.symbol }}</button>
+      <span class="divider" />
       <button
-        class="text-xs px-2 py-1 rounded border transition-all"
-        :class="eyedropper ? 'bg-amber-700 border-amber-500 text-white' : 'bg-neutral-950 border-neutral-700 hover:border-neutral-500'"
-        title="Toggle eyedropper (I). Click a cell to pick that tile."
+        type="button"
+        class="btn-compact"
+        :class="{ 'is-toggled': eraseMode }"
+        :title="`Eraser (]): paints the default tile ${defaultTile}`"
+        @click="eraseMode = !eraseMode; eyedropper = false"
+      >Eraser</button>
+      <button
+        type="button"
+        class="btn-compact"
+        :class="{ 'is-toggled': eyedropper }"
+        title="Eyedropper (I): click a cell to pick up its tile"
         @click="eyedropper = !eyedropper"
-      >I eyedropper</button>
-      <button
-        class="text-xs px-2 py-1 rounded border transition-all"
-        :class="paintMode === 'erase' ? 'bg-red-700 border-red-500 text-white' : 'bg-neutral-950 border-neutral-700 hover:border-neutral-500'"
-        title="Erase mode (]). Right-click on grid also erases."
-        @click="paintMode = paintMode === 'erase' ? 'paint' : 'erase'"
-      >erase</button>
+      >Eyedropper</button>
+      <button type="button" class="btn-compact ml-auto" @click="textOpen = !textOpen">
+        {{ textOpen ? 'Hide text editor' : 'Edit as text' }}
+      </button>
     </div>
 
-    <div class="text-xs text-neutral-400 flex items-center gap-3 flex-wrap">
-      <span>cursor: <span class="font-mono text-emerald-300">{{ cursorColLabel }}{{ cursorY + 1 }}</span> · <span class="font-mono">{{ currentTile.symbol === ' ' ? '·' : currentTile.symbol }}</span> {{ currentTile.name }}</span>
-      <span class="text-neutral-600">·</span>
-      <span><kbd class="px-1 bg-neutral-800 rounded">I</kbd> eyedrop · <kbd class="px-1 bg-neutral-800 rounded">[</kbd>/<kbd class="px-1 bg-neutral-800 rounded">]</kbd> paint/erase · <kbd class="px-1 bg-neutral-800 rounded">wasd</kbd>/<kbd class="px-1 bg-neutral-800 rounded">arrows</kbd> move · shift+key to paint while moving · click chip then click cell to paint</span>
+    <div class="text-dim flex items-center gap-2 flex-wrap">
+      <span>
+        Cursor <span class="font-mono">{{ cursorColLabel }}{{ cursorY + 1 }}</span> ·
+        <span class="font-mono" :style="{ color: ansiToCss(currentTile.color) }">{{ currentTile.symbol }}</span>
+        {{ currentTile.name }}
+      </span>
+      <span class="divider" />
+      <span>
+        <kbd>click</kbd> paint · <kbd>right-click</kbd> erase · <kbd>WASD</kbd>/<kbd>arrows</kbd> move ·
+        <kbd>Shift</kbd>+move paint · <kbd>I</kbd> eyedropper · <kbd>[</kbd>/<kbd>]</kbd> paint/erase
+      </span>
     </div>
 
-    <AsciiGridPreview
-      v-if="layout.length"
-      :layout="layout"
-      :terrain="terrain"
-      :spawns="spawns ?? []"
-      :cell-size="28"
-      interactive
-      :cursor-x="cursorX"
-      :cursor-y="cursorY"
-      :cursor-active="true"
-      @cell-click="(x, y, e) => onCellMouseDown(x, y, e as MouseEvent)"
-      @cell-enter="(x, y) => onCellMouseEnter(x, y)"
-    />
-    <div v-else class="text-neutral-500 text-sm italic p-4 border border-dashed border-neutral-800 rounded">
-      No layout yet. Set width and height in Identity tab.
+    <div v-if="hasGrid" ref="gridEl" class="overflow-auto max-h-[70vh]" tabindex="0" aria-label="Room layout grid">
+      <AsciiGridPreview
+        :layout="modelValue"
+        :terrain="terrain"
+        :spawns="spawns"
+        :cell-size="28"
+        interactive
+        :cursor-x="cursorX"
+        :cursor-y="cursorY"
+        :cursor-active="true"
+        :entry-x="entryX"
+        :entry-y="entryY"
+        @cell-click="(x, y, e) => onCellMouseDown(x, y, e as MouseEvent)"
+        @cell-enter="(x, y) => onCellMouseEnter(x, y)"
+      />
     </div>
+    <p v-else class="notice">Set a width and height on the Identity tab to start painting.</p>
 
-    <details class="bg-neutral-900 border border-neutral-800 rounded">
-      <summary class="px-3 py-2 text-sm text-neutral-400 hover:text-neutral-200 cursor-pointer select-none">edit as text (advanced)</summary>
-      <div class="p-3 border-t border-neutral-800">
-        <textarea
-          :value="layout.join('\n')"
-          @input="emit('update:layout', ($event.target as HTMLTextAreaElement).value.split('\n').filter((l) => l.length > 0))"
-          :rows="Math.max(height, 3)"
-          class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-base"
-          :style="{ letterSpacing: '0.5em' }"
-          spellcheck="false"
-        />
-        <div class="mt-2 text-xs text-neutral-500">
-          Type characters to draw the room. Spaces = void. Edits sync with the painter above.
-        </div>
-      </div>
-    </details>
+    <div v-if="textOpen" class="space-y-1">
+      <textarea
+        ref="textarea"
+        v-model="textValue"
+        :rows="Math.max(height, 3)"
+        class="w-full font-mono"
+        style="letter-spacing: 0.5em"
+        spellcheck="false"
+        @input="onTextInput"
+      ></textarea>
+      <p class="text-dim">
+        One row of the room per line. Spaces and missing characters become "{{ defaultTile }}".
+        Typing past the right edge or below the last row makes the room bigger; shrinking it later hides those tiles until it grows again.
+      </p>
+    </div>
   </div>
 </template>

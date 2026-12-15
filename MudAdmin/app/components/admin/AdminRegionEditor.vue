@@ -11,9 +11,15 @@ const toast = useToast()
 const showAddRoom = ref(false)
 const showAddZone = ref(false)
 
-const { data, refresh } = await useFetch<{
+const regionFetch = useFetch<{
   record: { entity_type: string; entity_id: string; doc: Record<string, unknown>; parent_id: string | null; updated_at: string }
 }>(() => `/api/entities/region/${encodeURIComponent(props.entityId)}`)
+const zonesFetch = useFetch<{
+  rows: Array<{ entity_id: string; doc: Record<string, unknown> }>
+}>('/api/entities/zone', { query: { limit: 500 } })
+await Promise.all([regionFetch, zonesFetch])
+const { data, refresh } = regionFetch
+const { data: zonesData, refresh: refreshZones } = zonesFetch
 
 const currentDoc = ref<Record<string, unknown>>({})
 
@@ -31,10 +37,6 @@ interface ZoneCard {
   zone_script_ref: string
   is_active: boolean
 }
-
-const { data: zonesData, refresh: refreshZones } = await useFetch<{
-  rows: Array<{ entity_id: string; doc: Record<string, unknown> }>
-}>('/api/entities/zone', { query: { limit: 500 } })
 
 const zonesInRegion = computed<ZoneCard[]>(() =>
   (zonesData.value?.rows ?? [])
@@ -67,6 +69,8 @@ const draft = reactive({
 
 const paletteTiles = ref<Record<string, unknown>[]>([])
 
+const { dirty, markLoaded, markRaw } = useDraftDirty(() => [draft, paletteTiles.value])
+
 watchEffect(() => {
   const d = currentDoc.value
   draft.name = String(d.name ?? '')
@@ -76,6 +80,7 @@ watchEffect(() => {
   draft.floor_meta = d.floor_meta === undefined || d.floor_meta === null ? null : Number(d.floor_meta)
   draft.biome_theme = String(d.biome_theme ?? '')
   paletteTiles.value = Array.isArray(d.floor_palette) ? (d.floor_palette as Record<string, unknown>[]).map((t) => ({ ...t })) : []
+  markLoaded()
 })
 
 const PALETTE_COLUMNS = [
@@ -120,6 +125,7 @@ function applyRaw() {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error('doc must be a JSON object')
     }
+    markRaw()
     currentDoc.value = parsed
     rawError.value = null
     showRaw.value = false
@@ -149,9 +155,9 @@ async function save() {
 
     await $fetch(`/api/entities/region/${encodeURIComponent(props.entityId)}`, {
       method: 'PUT',
-      body: { doc: next },
+      body: { doc: next, parent_id: data.value.record.parent_id ?? null },
     })
-    toast.success(`Saved ${props.entityId}`)
+    toast.success('Saved')
     await refresh()
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string }; message?: string }
@@ -161,26 +167,34 @@ async function save() {
   }
 }
 
+function revert() {
+  if (!data.value?.record) return
+  currentDoc.value = JSON.parse(JSON.stringify(data.value.record.doc))
+}
+
 function openMap() {
   navigateTo(`/world/regions/${encodeURIComponent(props.entityId)}/map`)
 }
 </script>
 
 <template>
-  <div v-if="!data?.record" class="text-neutral-400">Region not found.</div>
-  <div v-else class="space-y-4 max-w-4xl">
-    <div class="flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <NuxtLink to="/world/regions" class="text-sky-400 hover:underline text-sm">← regions</NuxtLink>
-        <h2 class="text-xl font-semibold font-mono">{{ entityId }}</h2>
-      </div>
-      <div class="flex gap-2">
-        <UiButton size="sm" @click="showAddRoom = true">+ Add room</UiButton>
+  <p v-if="!data?.record" class="notice notice-error">Region not found.</p>
+  <div v-else class="space-y-2">
+    <UiEditorBar
+      :title="entityId"
+      subtitle="region"
+      :dirty="dirty"
+      :saving="saving"
+      @back="emit('close')"
+      @save="save"
+    >
+      <template #actions>
+        <UiButton size="sm" :disabled="!dirty || saving" @click="revert">Revert</UiButton>
+        <UiButton size="sm" @click="showAddRoom = true">Add room</UiButton>
         <UiButton size="sm" @click="openMap">Open map</UiButton>
         <UiButton size="sm" @click="openRaw">Raw JSON</UiButton>
-        <UiButton size="sm" variant="primary" :loading="saving" @click="save">{{ saving ? 'Saving…' : 'Save' }}</UiButton>
-      </div>
-    </div>
+      </template>
+    </UiEditorBar>
 
     <AdminAddRoomModal
       v-if="showAddRoom"
@@ -190,123 +204,124 @@ function openMap() {
       @created="async () => { showAddRoom = false }"
     />
 
-    <div v-if="showRaw" class="bg-neutral-900 border border-neutral-800 rounded p-4 space-y-2">
-      <div class="flex items-center justify-between">
-        <h3 class="text-sm font-semibold">Raw document</h3>
-        <div class="flex gap-2">
-          <UiButton size="sm" variant="primary" @click="applyRaw">Apply</UiButton>
-          <UiButton size="sm" @click="showRaw = false">Cancel</UiButton>
-        </div>
+    <div v-if="showRaw" class="tabpane space-y-2">
+      <div class="toolbar">
+        <span class="font-bold">Raw document</span>
+        <span class="flex-1"></span>
+        <UiButton size="sm" @click="showRaw = false">Cancel</UiButton>
+        <UiButton size="sm" variant="primary" @click="applyRaw">Apply to the editor</UiButton>
       </div>
-      <textarea v-model="rawText" rows="18" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs font-mono"></textarea>
-      <p v-if="rawError" class="text-xs text-red-300">{{ rawError }}</p>
+      <textarea v-model="rawText" rows="18" spellcheck="false" class="w-full font-mono"></textarea>
+      <p v-if="rawError" class="notice notice-error">{{ rawError }}</p>
     </div>
 
     <UiPanel title="Identity">
-      <div class="space-y-3">
-        <label class="block text-sm">
-          <span class="block text-neutral-400 mb-1">name</span>
-          <input v-model="draft.name" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1" />
+      <div class="w-full space-y-3">
+        <label class="block">
+          <span class="block mb-1">Name</span>
+          <input v-model="draft.name" class="w-full" />
         </label>
-        <label class="block text-sm">
-          <span class="block text-neutral-400 mb-1">description</span>
-          <textarea v-model="draft.description" rows="3" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm" />
+        <label class="block">
+          <span class="block mb-1">Description</span>
+          <textarea v-model="draft.description" rows="3" class="w-full"></textarea>
         </label>
       </div>
     </UiPanel>
 
     <UiPanel title="Floor metadata">
-      <p class="text-xs text-neutral-500 mb-3">
+      <div class="w-full">
+      <p class="text-dim mb-3">
         Tag this region as one of the 7 tribal floors (or leave blank for hand-authored zones).
-        Used by the C++ server to pick the per-region palette and by region navigation.
+        Used by the game server to pick the per-region palette and by region navigation.
       </p>
-      <div class="grid grid-cols-2 gap-3">
-        <label class="block text-sm">
-          <span class="block text-neutral-400 mb-1">tribe</span>
-          <select v-model="draft.floor_tribe" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <label class="block">
+          <span class="block mb-1">Tribe</span>
+          <select v-model="draft.floor_tribe" class="w-full">
             <option value="">— none —</option>
             <option v-for="t in TRIBES" :key="t" :value="t">{{ t }}</option>
           </select>
         </label>
-        <label class="block text-sm">
-          <span class="block text-neutral-400 mb-1">biome_theme</span>
-          <select v-model="draft.biome_theme" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1">
+        <label class="block">
+          <span class="block mb-1">Biome theme</span>
+          <select v-model="draft.biome_theme" class="w-full">
             <option value="">— none —</option>
             <option v-for="b in BIOMES" :key="b" :value="b">{{ b }}</option>
           </select>
         </label>
-        <label class="block text-sm">
-          <span class="block text-neutral-400 mb-1">floor_index (1–7)</span>
-          <input v-model.number="draft.floor_index" type="number" min="1" max="7" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1" />
+        <label class="block">
+          <span class="block mb-1">Floor (1–7)</span>
+          <input v-model.number="draft.floor_index" type="number" min="1" max="7" class="w-full" />
         </label>
-        <label class="block text-sm">
-          <span class="block text-neutral-400 mb-1">floor_meta (0–9, which of 10 sister zones)</span>
-          <input v-model.number="draft.floor_meta" type="number" min="0" max="9" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1" />
+        <label class="block">
+          <span class="block mb-1">Sister zone (0–9)</span>
+          <input v-model.number="draft.floor_meta" type="number" min="0" max="9" class="w-full" />
         </label>
+      </div>
       </div>
     </UiPanel>
 
     <UiPanel title="Floor palette (per-region)">
-      <p class="text-xs text-neutral-500 mb-3">
+      <div class="w-full">
+      <p class="text-dim mb-3">
         Terrain tiles for rooms in <code>{{ entityId }}</code>; symbols not listed fall back to the global
-        <NuxtLink to="/entities/terrain" class="text-sky-400 hover:underline">palette</NuxtLink>.
-        Blocks flags are normalized to 0/1 on save.
+        <NuxtLink to="/entities/terrain">palette</NuxtLink>. Symbols must be a single plain character; the server reads only the first byte.
       </p>
       <AdminEntityArrayField
         :model-value="paletteTiles"
         :columns="PALETTE_COLUMNS"
-        add-label="+ Add tile"
+        add-label="Add tile"
         @update:model-value="(v) => paletteTiles = v as Record<string, unknown>[]"
       />
       <div v-if="palettePreview.length" class="mt-3 space-y-1">
-        <div class="text-xs text-neutral-500">Preview ({{ palettePreview.length }} tile(s)):</div>
+        <div class="text-dim">Preview ({{ palettePreview.length }} tile(s))</div>
         <div class="flex flex-wrap gap-2">
           <div
             v-for="(t, i) in palettePreview"
             :key="i + t.symbol + t.name"
-            class="bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs font-mono flex items-center gap-2"
+            class="font-mono flex items-center gap-2"
           >
             <span
-              class="inline-block w-6 text-center text-base font-bold rounded"
+              class="inline-block w-6 text-center font-bold"
               :style="tilePreviewStyle(t.color, t.bg_color)"
             >{{ t.symbol }}</span>
-            <span class="text-neutral-300">{{ t.name }}</span>
-            <span class="text-neutral-600">{{ t.color }}{{ t.bg_color ? ' ' + t.bg_color : '' }}</span>
+            <span>{{ t.name }}</span>
+            <span class="text-dim">{{ t.color }}{{ t.bg_color ? ' ' + t.bg_color : '' }}</span>
           </div>
         </div>
+      </div>
       </div>
     </UiPanel>
 
     <UiPanel title="Zones">
       <template #actions>
-        <UiButton size="sm" @click="showAddZone = true">+ New zone</UiButton>
+        <UiButton size="sm" @click="showAddZone = true">New zone</UiButton>
       </template>
-      <p class="text-xs text-neutral-500 mb-2">
+      <div class="w-full">
+      <p class="text-dim mb-2">
         A zone is a numbered partition of rooms in this region. Each zone can carry rule flags
         (PvP, magic, recall, respawn) and optionally reference a Lua generator for procedural rooms.
       </p>
 
-      <div v-if="!zonesInRegion.length" class="text-xs text-neutral-500">
+      <div v-if="!zonesInRegion.length" class="text-dim">
         No zones yet. Existing rooms fall back to <code>zone_id=0</code> (legacy "no zone").
       </div>
-      <ul v-else class="divide-y divide-neutral-800">
+      <ul v-else class="divide-y divide-shadow">
         <li
           v-for="z in zonesInRegion"
           :key="z.entity_id"
           class="py-2 flex items-center gap-3"
         >
-          <span class="font-mono text-indigo-300 w-12">#{{ z.zone_id }}</span>
+          <span class="font-mono text-navy w-12">#{{ z.zone_id }}</span>
           <span class="flex-1">
-            <NuxtLink
-              :to="`/entities/zone/${encodeURIComponent(z.entity_id)}`"
-              class="text-neutral-100 hover:underline font-medium"
-            >{{ z.name }}</NuxtLink>
-            <span v-if="z.zone_script_ref" class="ml-2 text-xs text-amber-400 font-mono">[procedural: {{ z.zone_script_ref }}]</span>
-            <span v-if="z.description" class="block text-xs text-neutral-500 mt-0.5">{{ z.description }}</span>
+            <NuxtLink :to="`/entities/zone/${encodeURIComponent(z.entity_id)}`">{{ z.name }}</NuxtLink>
+            <span v-if="z.zone_script_ref" class="ml-2 text-warn font-mono">[procedural: {{ z.zone_script_ref }}]</span>
+            <span v-if="z.description" class="block text-dim mt-0.5">{{ z.description }}</span>
           </span>
-          <span class="text-xs text-neutral-500 font-mono">{{ z.is_active ? 'active' : 'inactive' }}</span>
+          <span class="text-dim font-mono">{{ z.is_active ? 'active' : 'inactive' }}</span>
         </li>
       </ul>
+      </div>
     </UiPanel>
 
     <AdminAddZoneModal

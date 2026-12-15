@@ -2,7 +2,7 @@ export type ScriptKind = 'room' | 'quest' | 'interactable' | 'mob' | 'system' | 
 
 export type EntityFieldWidget =
   | 'text' | 'textarea' | 'number' | 'bool' | 'select'
-  | 'color' | 'bgcolor' | 'script' | 'ref' | 'wikitext'
+  | 'color' | 'bgcolor' | 'script' | 'ref' | 'wikitext' | 'glyph'
   | 'array' | 'map' | 'group' | 'json'
 
 export interface EntityArrayColumnSpec {
@@ -83,7 +83,9 @@ export const ENTITY_SCHEMAS: Record<string, EntitySchema> = {
         fields: [
           f('name', 'text', { required: true }),
           f('type', 'text', { placeholder: 'misc', help: 'Overridden to weapon/armour by components' }),
-          f('char', 'text', { placeholder: '(' }),
+          f('char', 'glyph', { placeholder: '(' }),
+          f('char_secondary', 'glyph', { label: 'Secondary symbol', help: 'Second state glyph (e.g. depleted resource)' }),
+          f('char_tertiary', 'glyph', { label: 'Tertiary symbol', help: 'Third state glyph' }),
           f('color', 'color'),
           f('description', 'textarea', { span: 2 }),
         ],
@@ -130,7 +132,9 @@ export const ENTITY_SCHEMAS: Record<string, EntitySchema> = {
               { value: 'boss', label: 'Boss' },
             ],
           }),
-          f('char', 'text', { placeholder: 'm' }),
+          f('char', 'glyph', { placeholder: 'm' }),
+          f('char_secondary', 'glyph', { label: 'Secondary symbol', help: 'Second state glyph (e.g. depleted resource)' }),
+          f('char_tertiary', 'glyph', { label: 'Tertiary symbol', help: 'Third state glyph' }),
           f('color', 'color'),
           f('description', 'textarea', { span: 2 }),
         ],
@@ -162,6 +166,7 @@ export const ENTITY_SCHEMAS: Record<string, EntitySchema> = {
         title: 'Behaviour',
         fields: [
           f('loot_drop', 'ref', { refType: 'loot_table', label: 'Loot table' }),
+          f('loot_rolls', 'number', { min: 1, max: 100, placeholder: '1', label: 'Loot rolls', help: 'Times the loot table is rolled on death — items go to the killer\'s inventory' }),
           f('dialogue_root', 'ref', { refType: 'dialogue', help: NOT_READ }),
           f('script', 'script', { scriptKind: 'mob' }),
           f('attack_patterns', 'array', {
@@ -195,7 +200,9 @@ export const ENTITY_SCHEMAS: Record<string, EntitySchema> = {
         title: 'Identity',
         fields: [
           f('name', 'text', { required: true }),
-          f('char', 'text', { placeholder: '?' }),
+          f('char', 'glyph', { placeholder: '?' }),
+          f('char_secondary', 'glyph', { label: 'Secondary symbol', help: 'Second state glyph (e.g. depleted resource)' }),
+          f('char_tertiary', 'glyph', { label: 'Tertiary symbol', help: 'Third state glyph' }),
           f('color', 'color'),
           f('description', 'textarea', { span: 2 }),
         ],
@@ -203,7 +210,6 @@ export const ENTITY_SCHEMAS: Record<string, EntitySchema> = {
       {
         title: 'Behaviour',
         fields: [
-          f('station_type', 'text', { help: NOT_READ }),
           f('script', 'script', { scriptKind: 'interactable' }),
         ],
       },
@@ -211,6 +217,43 @@ export const ENTITY_SCHEMAS: Record<string, EntitySchema> = {
         title: 'Advanced',
         fields: [
           f('components', 'json', { span: 2, help: 'Typed component cards in the interactable editor' }),
+        ],
+      },
+    ],
+  },
+  resource: {
+    type: 'resource',
+    label: 'Resources',
+    singular: 'Resource',
+    idLabel: 'template_id',
+    idPlaceholder: 'tree_oak',
+    sections: [
+      {
+        title: 'Identity',
+        fields: [
+          f('name', 'text', { required: true }),
+          f('char', 'glyph', { placeholder: 'Ŧ' }),
+          f('char_secondary', 'glyph', { label: 'Depleted symbol', placeholder: 'Ⱦ' }),
+          f('char_tertiary', 'glyph', { label: 'Third state symbol' }),
+          f('color', 'color'),
+          f('description', 'textarea', { span: 2 }),
+        ],
+      },
+      {
+        title: 'Resource',
+        fields: [
+          f('health', 'number', { min: 1, placeholder: '10' }),
+          f('respawn_time', 'number', { min: 0, placeholder: '60', label: 'Respawn (s)' }),
+          f('rarity', 'number', { min: 0, max: 100, placeholder: '0' }),
+          f('loot_drop', 'ref', { refType: 'loot_table', label: 'Loot table', help: 'Rolled when the resource is broken — winning items go straight to the harvester\'s inventory' }),
+          f('yield_rolls', 'number', { min: 1, max: 100, placeholder: '1', label: 'Yield rolls', help: 'How many times the loot table is rolled per break (1-3 gives variable yields)' }),
+        ],
+      },
+      {
+        title: 'Advanced',
+        fields: [
+          f('components', 'json', { span: 2, help: 'Extra factory components (portal, chest, …) — resource fields above are attached automatically' }),
+          f('meta', 'json', { span: 2, help: 'yield table, required tool/enhancement, …' }),
         ],
       },
     ],
@@ -343,7 +386,7 @@ export const ENTITY_SCHEMAS: Record<string, EntitySchema> = {
       {
         title: 'Identity',
         fields: [
-          f('symbol', 'text', { required: true, placeholder: '~', help: 'Single layout character' }),
+          f('symbol', 'glyph', { required: true, placeholder: '~', help: 'Single layout character' }),
           f('name', 'text', { required: true }),
           f('description', 'textarea', { span: 2, help: 'Shown when examining the tile' }),
         ],

@@ -1,16 +1,18 @@
 # MudAdmin UI Remake — Plan (draft)
 
-Status: partially superseded (2026-10). The editor-focused parts of this plan shipped with the
-schema-driven editor revamp: the `Ui*` primitives (§4 subset: UiButton/UiPanel/UiTabs/UiToast/
-UiConfirmDialog + `useToast`), config-driven create panels (§6 `EntityCreatePanel`), sectioned
-editors with sticky save bar, dirty guard, Raw JSON tab, duplicate + confirm dialogs + toasts,
-and list-page pagination/sort/bulk actions. Remaining unimplemented: design tokens/theme.css,
-full sidebar IA regroup, `Ctrl+K` palette, compact table toggle, overview restyle, a11y pass.
-See `AGENTS.md` §"World documents" for the architecture as built. This document starts the redesign effort for the admin
-builder's look. Remaining phases land one at a time and each keeps
-`npm run build:admin` green.
+Status: superseded (2026-12). The admin shipped with a **Windows 95** redesign instead of the
+"arcane console" direction in §3: one chrome style in `app/Assets/style.css` (`.win`, `.panel`,
+`.listview`, `.tree*`, `.statusbar`, auto-styled bare controls) with the `Ui*` primitives on top
+(`UiButton/UiPanel/UiTabs/UiDialog/UiToast/UiConfirmDialog/UiIcon`, `useToast`, `useStatusText`,
+`useDirtyGuard`/`useDraftDirty`). The functional items from this plan all shipped: config-driven
+`EntityCreatePanel`, dirty guards + Revert on every editor, Raw JSON tab, confirm dialogs +
+toasts, list-page pagination/sort/bulk, sticky save bars. This plan also assumed a single-user
+tool with no auth — the admin now has real accounts (`players.users`, see `AGENTS.md`
+§"Login & accounts"). The never-built items (Ctrl+K palette, compact table toggle, design-token
+`theme.css`) are not planned; new styling work follows the Win95 conventions documented in
+`AGENTS.md` §"Look & feel". This file is kept for history only.
 
-## 1. Where we are
+## 1. Where we are (as of 2026-10, pre-Win95)
 
 The admin is a dark, terminal-flavored single-user tool built on Nuxt 4 + Tailwind with no
 component layer. Every page hand-rolls the same primitives (`bg-neutral-900 border

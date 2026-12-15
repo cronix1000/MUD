@@ -6,5 +6,5 @@ await navigateTo(`/entities/quest/${encodeURIComponent(questId)}`, { replace: tr
 </script>
 
 <template>
-  <div class="text-neutral-400">Quest moved to <NuxtLink :to="`/entities/quest/${encodeURIComponent(questId)}`" class="text-sky-400 hover:underline">/entities/quest/{{ questId }}</NuxtLink></div>
+  <div class="">Quest moved to <NuxtLink :to="`/entities/quest/${encodeURIComponent(questId)}`" class="text-link hover:underline">/entities/quest/{{ questId }}</NuxtLink></div>
 </template>

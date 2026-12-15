@@ -34,8 +34,8 @@ const datalistId = computed(() => `ref-datalist-${props.refType}`)
       :value="modelValue"
       :list="datalistId"
       :placeholder="placeholder ?? refType"
-      class="flex-1 bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
-      :class="{ 'border-red-700': modelValue && !exists }"
+      class="flex-1 font-mono"
+      :class="{ 'border-error': modelValue && !exists }"
       @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
     />
     <datalist :id="datalistId">
@@ -44,9 +44,9 @@ const datalistId = computed(() => `ref-datalist-${props.refType}`)
     <NuxtLink
       v-if="modelValue && exists"
       :to="`/entities/${refType}/${encodeURIComponent(modelValue)}`"
-      class="text-xs text-sky-400 hover:underline flex-shrink-0"
+      class="text-link hover:underline flex-shrink-0"
       title="Open referenced entity"
     >{{ matched?.name ?? 'open' }} →</NuxtLink>
-    <span v-else-if="modelValue" class="text-xs text-red-400 flex-shrink-0">missing</span>
+    <span v-else-if="modelValue" class="text-error flex-shrink-0">missing</span>
   </div>
 </template>

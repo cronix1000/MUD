@@ -20,6 +20,8 @@ const previewing = ref<string | null>(null)
 const previewError = ref<string | null>(null)
 const validateResults = ref<Array<{ path: string; ok: boolean; error?: string; missing?: boolean }> | null>(null)
 
+useStatusText(() => `${data.value?.scripts.length ?? 0} ${type.value} scripts`)
+
 function vscodeUrl(path: string): string {
   if (!data.value?.root) return '#'
   const abs = `${data.value.root.replace(/\\/g, '/')}/${path}`
@@ -52,58 +54,81 @@ async function validateAll() {
 function fmtTs(ms: number) {
   return new Date(ms).toLocaleString()
 }
+
+function fmtBytes(n: number) {
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
+  return `${(n / 1024 / 1024).toFixed(2)} MB`
+}
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex items-center justify-between">
-      <div>
-        <h2 class="text-2xl font-semibold font-mono">Scripts</h2>
-        <p class="text-neutral-400 text-sm mt-1">
-          Browse Lua scripts. Click a path to preview. <strong>Edit in VSCode</strong> — this page is read-only.
-        </p>
+  <div class="space-y-2">
+    <div class="toolbar">
+      <span class="font-bold font-mono">Scripts</span>
+      <span class="divider" />
+      <span class="text-dim">Click a script to preview it. Editing happens in VSCode — this page is read-only.</span>
+      <span class="flex-1" />
+      <select v-model="type" aria-label="Script type" class="font-mono">
+        <option value="room">room</option>
+        <option value="mob">mob</option>
+        <option value="quest">quest</option>
+        <option value="interactable">interactable</option>
+        <option value="system">system</option>
+        <option value="skills">skills</option>
+      </select>
+      <UiButton variant="primary" size="sm" @click="validateAll">Validate all</UiButton>
+    </div>
+
+    <div class="flex items-start gap-2">
+      <div class="listview-box w-[28rem] shrink-0 max-h-[70vh]">
+        <table class="listview">
+          <thead>
+            <tr>
+              <th>Path</th>
+              <th class="w-44">Modified</th>
+              <th class="w-16">Size</th>
+              <th class="w-16"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!(data?.scripts ?? []).length">
+              <td colspan="4" class="text-center text-dim py-3">No .lua files in scripts/{{ type }}/</td>
+            </tr>
+            <tr
+              v-for="s in data?.scripts ?? []"
+              :key="s.path"
+              class="cursor-pointer"
+              :class="previewing === s.path ? 'is-selected' : ''"
+              @click="preview(s.path)"
+            >
+              <td class="font-mono">{{ s.path }}</td>
+              <td class="whitespace-nowrap text-dim">{{ fmtTs(s.mtime) }}</td>
+              <td class="whitespace-nowrap">{{ fmtBytes(s.size) }}</td>
+              <td class="text-right whitespace-nowrap">
+                <a :href="vscodeUrl(s.path)" target="_blank" @click.stop>VSCode</a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-      <div class="flex items-center gap-2">
-        <select v-model="type" class="bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-sm font-mono">
-          <option value="room">room</option>
-          <option value="mob">mob</option>
-          <option value="quest">quest</option>
-          <option value="interactable">interactable</option>
-          <option value="system">system</option>
-          <option value="skills">skills</option>
-        </select>
-        <button class="px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-sm" @click="validateAll">Validate all</button>
+      <div class="flex-1 min-w-0">
+        <div v-if="!previewing" class="text-dim">Click a script on the left to preview it here.</div>
+        <template v-else>
+          <div class="mb-1 font-mono">{{ previewing }}</div>
+          <pre v-if="fileBody" class="term p-2 overflow-auto font-mono h-[70vh]">{{ fileBody }}</pre>
+          <div v-if="previewError" class="text-error">{{ previewError }}</div>
+        </template>
       </div>
     </div>
 
-    <div class="grid grid-cols-2 gap-4">
-      <div class="bg-neutral-900 border border-neutral-800 rounded">
-        <ul class="divide-y divide-neutral-800">
-          <li v-for="s in data?.scripts ?? []" :key="s.path" class="px-3 py-2 hover:bg-neutral-800/60 cursor-pointer flex items-center gap-2" @click="preview(s.path)">
-            <span class="flex-1 font-mono text-sm">{{ s.path }}</span>
-            <span class="text-xs text-neutral-500">{{ fmtTs(s.mtime) }}</span>
-            <a :href="vscodeUrl(s.path)" target="_blank" class="text-sky-400 hover:underline text-xs">VSCode</a>
-          </li>
-          <li v-if="!(data?.scripts ?? []).length" class="px-3 py-6 text-center text-neutral-500">No .lua files in scripts/{{ type }}/</li>
-        </ul>
-      </div>
-      <div class="bg-neutral-900 border border-neutral-800 rounded p-3">
-        <div v-if="!previewing" class="text-neutral-500 text-sm">Click a path to preview.</div>
-        <div v-else>
-          <div class="text-sm text-neutral-400 mb-2 font-mono">{{ previewing }}</div>
-          <pre v-if="fileBody" class="bg-neutral-950 p-2 rounded text-xs overflow-auto max-h-[60vh]"><code>{{ fileBody }}</code></pre>
-          <div v-if="previewError" class="text-red-400 text-sm">{{ previewError }}</div>
-        </div>
-      </div>
-    </div>
-
-    <div v-if="validateResults" class="bg-neutral-900 border border-neutral-800 rounded p-3">
-      <h3 class="text-sm font-semibold mb-2">Validation results</h3>
-      <ul class="text-sm font-mono space-y-1">
+    <div v-if="validateResults" class="p-3 panel">
+      <h3 class="font-bold mb-2">Validation results</h3>
+      <ul class="font-mono space-y-1">
         <li v-for="v in validateResults" :key="v.path">
-          <span :class="v.ok ? 'text-emerald-400' : 'text-red-400'">[{{ v.ok ? 'OK' : 'ERR' }}]</span>
+          <span :class="v.ok ? 'text-navy' : 'text-error'">[{{ v.ok ? 'OK' : 'ERR' }}]</span>
           {{ v.path }}
-          <span v-if="v.error" class="text-neutral-400">— {{ v.error }}</span>
+          <span v-if="v.error" class="text-dim">— {{ v.error }}</span>
         </li>
       </ul>
     </div>

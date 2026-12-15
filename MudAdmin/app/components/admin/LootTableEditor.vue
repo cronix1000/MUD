@@ -22,6 +22,7 @@ watchEffect(() => {
 
 const name = ref('')
 const entries = ref<Array<{ id: string; weight: number }>>([])
+const { dirty, markLoaded, markRaw } = useDraftDirty(() => [name.value, entries.value, parentId.value])
 
 watchEffect(() => {
   const d = currentDoc.value
@@ -31,8 +32,10 @@ watchEffect(() => {
     const row = (e ?? {}) as Record<string, unknown>
     return { id: String(row.id ?? ''), weight: Number(row.weight ?? 1) }
   })
+  markLoaded()
 })
 
+const toast = useToast()
 const columns: EntityArrayColumn[] = [
   { key: 'id', label: 'item', widget: 'wiki', placeholder: 'item template_id' },
   { key: 'weight', label: 'weight', widget: 'number', min: 0, step: 1 },
@@ -50,7 +53,6 @@ const totalWeight = computed(() => entries.value.reduce((acc, e) => acc + (Numbe
 
 const saving = ref(false)
 const error = ref<string | null>(null)
-const success = ref<string | null>(null)
 
 const showRaw = ref(false)
 const rawText = ref('')
@@ -67,6 +69,7 @@ function applyRaw() {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error('doc must be a JSON object')
     }
+    markRaw()
     currentDoc.value = parsed
     rawError.value = null
     showRaw.value = false
@@ -78,7 +81,6 @@ function applyRaw() {
 async function save() {
   saving.value = true
   error.value = null
-  success.value = null
   try {
     const clean = entries.value.map((e) => ({ id: resolveWikiId(e.id).trim(), weight: Number(e.weight) || 0 }))
     for (let i = 0; i < clean.length; i++) {
@@ -95,7 +97,7 @@ async function save() {
       method: 'PUT',
       body: { doc: next, parent_id: parentId.value.trim() || null },
     })
-    success.value = 'Saved.'
+    toast.success('Saved')
     await refresh()
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string }; message?: string }
@@ -108,54 +110,53 @@ async function save() {
 
 <template>
   <div class="space-y-4">
-    <div class="flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <button class="text-sky-400 hover:underline text-sm" @click="emit('close')">← back</button>
-        <h2 class="text-xl font-semibold font-mono truncate">{{ name || props.entityId }} <span class="text-neutral-500 text-sm">({{ props.entityId }})</span></h2>
-      </div>
-      <div class="flex items-center gap-2">
-        <button class="px-3 py-1.5 rounded bg-neutral-800 hover:bg-neutral-700 text-sm" @click="openRaw">Raw JSON</button>
-        <button class="px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-sm disabled:opacity-50" :disabled="saving" @click="save">
-          {{ saving ? 'Saving…' : 'Save' }}
-        </button>
-      </div>
-    </div>
+    <UiEditorBar
+      :title="name || props.entityId"
+      :subtitle="props.entityId"
+      :dirty="dirty"
+      :saving="saving"
+      @back="emit('close')"
+      @save="save"
+    >
+      <template #actions>
+        <button type="button" @click="openRaw">Raw JSON</button>
+      </template>
+    </UiEditorBar>
 
-    <div v-if="error" class="bg-red-900/40 border border-red-700 rounded px-3 py-2 text-sm text-red-200">{{ error }}</div>
-    <div v-if="success" class="bg-emerald-900/40 border border-emerald-700 rounded px-3 py-2 text-sm text-emerald-200">{{ success }}</div>
+    <div v-if="error" class="notice notice-error">{{ error }}</div>
 
-    <div v-if="showRaw" class="bg-neutral-900 border border-neutral-800 rounded p-4 space-y-2">
+    <div v-if="showRaw" class="p-4 space-y-2 panel">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-semibold">Raw document</h3>
+        <h3 class="font-bold">Raw document</h3>
         <div class="flex gap-2">
-          <button class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 rounded" @click="applyRaw">Apply</button>
-          <button class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 rounded" @click="showRaw = false">Cancel</button>
+          <button class="" @click="applyRaw">Apply</button>
+          <button class="" @click="showRaw = false">Cancel</button>
         </div>
       </div>
-      <textarea v-model="rawText" rows="14" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs font-mono"></textarea>
-      <p v-if="rawError" class="text-xs text-red-300">{{ rawError }}</p>
+      <textarea v-model="rawText" rows="14" class="w-full font-mono"></textarea>
+      <p v-if="rawError" class="text-error">{{ rawError }}</p>
     </div>
 
-    <div class="bg-neutral-900 border border-neutral-800 rounded p-4">
-      <h3 class="text-sm font-semibold mb-2">Identity</h3>
+    <div class="p-4 panel">
+      <h3 class="font-bold mb-2">Identity</h3>
       <div class="grid grid-cols-2 gap-3">
-        <label class="text-sm">
-          <span class="block text-neutral-400 mb-1">name</span>
-          <input v-model="name" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1" />
+        <label class="">
+          <span class="block mb-1">name</span>
+          <input v-model="name" class="w-full" />
         </label>
-        <label class="text-sm">
-          <span class="block text-neutral-400 mb-1">parent_id (prototype inheritance)</span>
-          <input v-model="parentId" placeholder="loot table id to inherit from" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm" />
+        <label class="">
+          <span class="block mb-1">parent_id (prototype inheritance)</span>
+          <input v-model="parentId" placeholder="loot table id to inherit from" class="w-full font-mono" />
         </label>
       </div>
     </div>
 
-    <div class="bg-neutral-900 border border-neutral-800 rounded p-4">
+    <div class="p-4 panel">
       <div class="flex items-center justify-between mb-2">
-        <h3 class="text-sm font-semibold">Entries</h3>
-        <span class="text-xs text-neutral-500">{{ entries.length }} items · total weight {{ totalWeight }}</span>
+        <h3 class="font-bold">Entries</h3>
+        <span class="text-dim">{{ entries.length }} items · total weight {{ totalWeight }}</span>
       </div>
-      <p class="text-xs text-neutral-500 mb-3">Each entry is <span class="font-mono">{ id, weight }</span> — the C++ <span class="font-mono">LootFactory</span> rolls one item per drop, weighted.</p>
+      <p class="text-dim mb-3">Each entry is <span class="font-mono">{ id, weight }</span> — the C++ <span class="font-mono">LootFactory</span> rolls one item per drop, weighted.</p>
       <AdminEntityArrayField
         :model-value="entries"
         :columns="columns"
@@ -165,13 +166,13 @@ async function save() {
       />
     </div>
 
-    <div class="bg-neutral-900 border border-neutral-800 rounded p-4">
-      <h3 class="text-sm font-semibold mb-2">Mobs dropping this table</h3>
-      <p v-if="!linkedMobs.length" class="text-xs text-neutral-500">No mob references this table via <span class="font-mono">loot_drop</span>.</p>
+    <div class="p-4 panel">
+      <h3 class="font-bold mb-2">Mobs dropping this table</h3>
+      <p v-if="!linkedMobs.length" class="text-dim">No mob references this table via <span class="font-mono">loot_drop</span>.</p>
       <ul v-else class="space-y-1">
         <li v-for="m in linkedMobs" :key="m.entity_id">
-          <NuxtLink :to="`/entities/mob/${encodeURIComponent(m.entity_id)}`" class="text-sky-400 hover:underline text-sm font-mono">{{ m.entity_id }}</NuxtLink>
-          <span v-if="m.doc?.name" class="text-neutral-500 text-sm"> — {{ m.doc.name }}</span>
+          <NuxtLink :to="`/entities/mob/${encodeURIComponent(m.entity_id)}`" class="text-link hover:underline font-mono">{{ m.entity_id }}</NuxtLink>
+          <span v-if="m.doc?.name" class="text-dim"> — {{ m.doc.name }}</span>
         </li>
       </ul>
     </div>

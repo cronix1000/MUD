@@ -118,9 +118,9 @@ function setArrayItem(key: string, idx: number, value: string) {
 <template>
   <div class="space-y-3">
     <div v-for="(spec, key) in specs" :key="key" class="flex flex-col gap-1">
-      <label class="text-sm font-medium text-neutral-300">
+      <label class="">
         {{ spec.label ?? key }}
-        <span class="text-xs text-neutral-500">({{ key }})</span>
+        <span class="text-dim">({{ key }})</span>
       </label>
 
       <input
@@ -130,20 +130,20 @@ function setArrayItem(key: string, idx: number, value: string) {
         :max="spec.max"
         :step="spec.type === 'float' ? '0.01' : '1'"
         :value="state[key]"
-        class="bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm"
+        class=""
         @input="(e) => setField(key, Number((e.target as HTMLInputElement).value))"
       >
 
       <select
         v-else-if="spec.type === 'enum'"
         :value="state[key]"
-        class="bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm"
+        class=""
         @change="(e) => setField(key, (e.target as HTMLSelectElement).value)"
       >
         <option v-for="v in spec.values" :key="v" :value="v">{{ v }}</option>
       </select>
 
-      <label v-else-if="spec.type === 'bool'" class="inline-flex items-center gap-2 text-sm">
+      <label v-else-if="spec.type === 'bool'" class="inline-flex items-center gap-2">
         <input
           type="checkbox"
           :checked="asBool(state[key])"
@@ -157,7 +157,7 @@ function setArrayItem(key: string, idx: number, value: string) {
         type="text"
         :maxlength="spec.maxLen"
         :value="state[key]"
-        class="bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm"
+        class=""
         @input="(e) => setField(key, (e.target as HTMLInputElement).value)"
       >
 
@@ -171,27 +171,27 @@ function setArrayItem(key: string, idx: number, value: string) {
             type="text"
             :value="String(asArray(state[key])[idx] ?? '')"
             :maxlength="spec.itemMaxLen"
-            class="bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm flex-1"
+            class="flex-1"
             @input="(e) => setArrayItem(key, idx, (e.target as HTMLInputElement).value)"
           >
           <button
             type="button"
-            class="px-2 py-1 text-xs text-red-400 hover:text-red-300"
+            class="text-error btn-link btn-danger"
             @click="removeArrayItem(key, idx)"
           >×</button>
         </div>
         <button
           type="button"
-          class="px-2 py-1 text-xs bg-neutral-800 border border-neutral-700 rounded hover:bg-neutral-700"
+          class=""
           @click="addArrayItem(key)"
         >+ add element</button>
       </div>
 
-      <p v-if="spec.help" class="text-xs text-neutral-500">{{ spec.help }}</p>
+      <p v-if="spec.help" class="text-dim">{{ spec.help }}</p>
     </div>
 
-    <details v-if="Object.keys(state).length > Object.keys(specs).length" class="text-xs">
-      <summary class="cursor-pointer text-neutral-500">Custom (unregistered) keys</summary>
+    <details v-if="Object.keys(state).length > Object.keys(specs).length" class="">
+      <summary class="cursor-pointer text-dim">Custom (unregistered) keys</summary>
       <div class="mt-2 space-y-1 pl-3">
         <div
           v-for="(_, key) in Object.fromEntries(Object.entries(state).filter(([k]) => !(k in specs)))"

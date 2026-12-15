@@ -27,6 +27,8 @@ const description = ref('')
 const isActive = ref(true)
 const scriptRef = ref('')
 const rulesText = ref('')
+const toast = useToast()
+const { dirty, markLoaded, markRaw } = useDraftDirty(() => [name.value, description.value, isActive.value, scriptRef.value, rulesText.value, parentId.value])
 
 watchEffect(() => {
   const d = currentDoc.value
@@ -35,11 +37,11 @@ watchEffect(() => {
   isActive.value = d.is_active === undefined ? true : d.is_active === true
   scriptRef.value = String(d.zone_script_ref ?? '')
   rulesText.value = d.rules === undefined ? '' : JSON.stringify(d.rules, null, 2)
+  markLoaded()
 })
 
 const saving = ref(false)
 const error = ref<string | null>(null)
-const success = ref<string | null>(null)
 
 const showRaw = ref(false)
 const rawText = ref('')
@@ -56,6 +58,7 @@ function applyRaw() {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error('doc must be a JSON object')
     }
+    markRaw()
     currentDoc.value = parsed
     rawError.value = null
     showRaw.value = false
@@ -67,7 +70,6 @@ function applyRaw() {
 async function save() {
   saving.value = true
   error.value = null
-  success.value = null
   try {
     let rules: unknown = null
     if (rulesText.value.trim()) {
@@ -95,7 +97,7 @@ async function save() {
       method: 'PUT',
       body: { doc: next, parent_id: parentId.value.trim() || null },
     })
-    success.value = 'Saved.'
+    toast.success('Saved')
     await refresh()
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string }; message?: string }
@@ -108,78 +110,77 @@ async function save() {
 
 <template>
   <div class="space-y-4">
-    <div class="flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <button class="text-sky-400 hover:underline text-sm" @click="emit('close')">← back</button>
-        <h2 class="text-xl font-semibold font-mono truncate">{{ name || props.entityId }} <span class="text-neutral-500 text-sm">({{ props.entityId }})</span></h2>
-      </div>
-      <div class="flex items-center gap-2">
-        <button class="px-3 py-1.5 rounded bg-neutral-800 hover:bg-neutral-700 text-sm" @click="openRaw">Raw JSON</button>
-        <button class="px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-sm disabled:opacity-50" :disabled="saving" @click="save">
-          {{ saving ? 'Saving…' : 'Save' }}
-        </button>
-      </div>
-    </div>
+    <UiEditorBar
+      :title="name || props.entityId"
+      :subtitle="props.entityId"
+      :dirty="dirty"
+      :saving="saving"
+      @back="emit('close')"
+      @save="save"
+    >
+      <template #actions>
+        <button type="button" @click="openRaw">Raw JSON</button>
+      </template>
+    </UiEditorBar>
 
-    <div v-if="error" class="bg-red-900/40 border border-red-700 rounded px-3 py-2 text-sm text-red-200">{{ error }}</div>
-    <div v-if="success" class="bg-emerald-900/40 border border-emerald-700 rounded px-3 py-2 text-sm text-emerald-200">{{ success }}</div>
+    <div v-if="error" class="notice notice-error">{{ error }}</div>
 
-    <div v-if="showRaw" class="bg-neutral-900 border border-neutral-800 rounded p-4 space-y-2">
+    <div v-if="showRaw" class="p-4 space-y-2 panel">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-semibold">Raw document</h3>
+        <h3 class="font-bold">Raw document</h3>
         <div class="flex gap-2">
-          <button class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 rounded" @click="applyRaw">Apply</button>
-          <button class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 rounded" @click="showRaw = false">Cancel</button>
+          <button class="" @click="applyRaw">Apply</button>
+          <button class="" @click="showRaw = false">Cancel</button>
         </div>
       </div>
-      <textarea v-model="rawText" rows="16" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs font-mono"></textarea>
-      <p v-if="rawError" class="text-xs text-red-300">{{ rawError }}</p>
+      <textarea v-model="rawText" rows="16" class="w-full font-mono"></textarea>
+      <p v-if="rawError" class="text-error">{{ rawError }}</p>
     </div>
 
-    <div class="bg-neutral-900 border border-neutral-800 rounded p-4">
-      <h3 class="text-sm font-semibold mb-2">Identity</h3>
+    <div class="p-4 panel">
+      <h3 class="font-bold mb-2">Identity</h3>
       <div class="grid grid-cols-4 gap-3">
-        <label class="text-sm">
-          <span class="block text-neutral-400 mb-1">region_id</span>
-          <input :value="regionId" disabled class="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-1 font-mono text-sm opacity-60" />
+        <label class="">
+          <span class="block mb-1">region_id</span>
+          <input :value="regionId" disabled class="w-full font-mono" />
         </label>
-        <label class="text-sm">
-          <span class="block text-neutral-400 mb-1">zone_id</span>
-          <input :value="zoneId" disabled type="number" class="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-1 text-sm opacity-60" />
+        <label class="">
+          <span class="block mb-1">zone_id</span>
+          <input :value="zoneId" disabled type="number" class="w-full" />
         </label>
-        <label class="col-span-2 text-sm">
-          <span class="block text-neutral-400 mb-1">name</span>
-          <input v-model="name" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1" />
+        <label class="col-span-2">
+          <span class="block mb-1">name</span>
+          <input v-model="name" class="w-full" />
         </label>
-        <label class="col-span-3 text-sm">
+        <label class="col-span-3">
           <AdminWikiText v-model="description" :rows="3" />
         </label>
-        <label class="text-sm flex items-end gap-2 pb-1">
+        <label class="flex items-end gap-2 pb-1">
           <input v-model="isActive" type="checkbox" />
           <span>is_active</span>
         </label>
       </div>
-      <p class="mt-2 text-xs text-neutral-500">The zone key is fixed at creation ({{ regionId }}::{{ zoneId }}). Create a new zone to change it.</p>
+      <p class="mt-2 text-dim">The zone key is fixed at creation ({{ regionId }}::{{ zoneId }}). Create a new zone to change it.</p>
     </div>
 
-    <div class="bg-neutral-900 border border-neutral-800 rounded p-4">
-      <h3 class="text-sm font-semibold mb-2">Script</h3>
-      <label class="block text-sm">
-        <span class="block text-neutral-400 mb-1">zone_script_ref</span>
+    <div class="p-4 panel">
+      <h3 class="font-bold mb-2">Script</h3>
+      <label class="block">
+        <span class="block mb-1">zone_script_ref</span>
         <AdminWikiIdInput v-model="scriptRef" placeholder="zone script id" />
       </label>
     </div>
 
-    <div class="bg-neutral-900 border border-neutral-800 rounded p-4">
-      <h3 class="text-sm font-semibold mb-2">Advanced</h3>
+    <div class="p-4 panel">
+      <h3 class="font-bold mb-2">Advanced</h3>
       <div class="space-y-3">
-        <label class="block text-sm">
-          <span class="block text-neutral-400 mb-1">parent_id (prototype inheritance)</span>
-          <input v-model="parentId" placeholder="zone id to inherit from, e.g. floor1::2" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm" />
+        <label class="block">
+          <span class="block mb-1">parent_id (prototype inheritance)</span>
+          <input v-model="parentId" placeholder="zone id to inherit from, e.g. floor1::2" class="w-full font-mono" />
         </label>
-        <label class="block text-sm">
-          <span class="block text-neutral-400 mb-1">rules (JSON object — empty removes)</span>
-          <textarea v-model="rulesText" rows="5" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm" />
+        <label class="block">
+          <span class="block mb-1">rules (JSON object — empty removes)</span>
+          <textarea v-model="rulesText" rows="5" class="w-full font-mono" />
         </label>
       </div>
     </div>

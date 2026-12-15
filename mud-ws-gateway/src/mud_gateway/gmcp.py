@@ -69,11 +69,6 @@ def error_envelope(message: str) -> str:
     return json.dumps({"channel": "error", "message": message}, separators=(",", ":"))
 
 
-def serialize_outbound_gmcp(module: str, data: Any) -> str:
-    """Encode an outbound browser->server GMCP envelope as JSON line."""
-    return json.dumps({"channel": "gmcp", "module": module, "data": data}, separators=(",", ":"))
-
-
 def parse_browser_envelope(raw: str) -> dict[str, Any] | None:
     """Parse a JSON envelope from the browser. Returns None on bad JSON."""
     try:

@@ -90,9 +90,21 @@
               "icon": "lucide-file",
               "title": "Combat"
             }
+          },
+          {
+            "id": "27eb0f529747a645",
+            "type": "leaf",
+            "state": {
+              "type": "release-notes",
+              "state": {
+                "currentVersion": "1.15.1"
+              },
+              "icon": "lucide-book-up",
+              "title": "Release Notes 1.15.1"
+            }
           }
         ],
-        "currentTab": 5
+        "currentTab": 6
       }
     ],
     "direction": "vertical"
@@ -259,7 +271,7 @@
       "bases:Create new base": false
     }
   },
-  "active": "7a6be50aebec184d",
+  "active": "27eb0f529747a645",
   "lastOpenFiles": [
     "Untitled.md",
     "Skills.md",

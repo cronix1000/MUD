@@ -209,16 +209,8 @@ async function duplicate() {
   }
 }
 
-onBeforeRouteLeave(async () => {
-  if (!dirty.value || suppressGuard.value) return true
-  const ok = await confirmRef.value?.ask({
-    title: 'Discard unsaved changes?',
-    body: 'You have edits that have not been saved.',
-    confirmLabel: 'Discard',
-    danger: true,
-  })
-  return ok !== false
-})
+useDirtyGuard(() => dirty.value && !suppressGuard.value)
+useStatusText(() => (dirty.value ? 'Modified' : ''))
 
 function deepMerge(parent: Record<string, unknown>, child: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...parent }
@@ -295,22 +287,23 @@ function widgetFor(field: EntityFieldSpec): string {
 
 <template>
   <div v-if="!pending" class="space-y-4">
-    <div class="sticky top-0 z-40 -mx-6 px-6 py-3 bg-neutral-950/95 backdrop-blur border-b border-neutral-800 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <NuxtLink :to="`/entities/${entityType}`" class="text-sky-400 hover:underline text-sm">&larr; {{ schema.label.toLowerCase() }}</NuxtLink>
-        <h2 class="text-xl font-semibold font-mono truncate">{{ entityId }}</h2>
-        <span v-if="dirty" class="text-xs px-1.5 py-0.5 rounded bg-amber-900/60 text-amber-300 border border-amber-700">unsaved</span>
-      </div>
-      <div class="flex items-center gap-2">
-        <span v-if="missingRequired.length" class="text-xs text-red-400 hidden md:inline">missing: {{ missingRequired.join(', ') }}</span>
+    <UiEditorBar
+      :title="entityId"
+      :subtitle="schema.label"
+      :dirty="dirty"
+      :saving="saving"
+      @back="emit('close')"
+      @save="save"
+    >
+      <template #actions>
+        <span v-if="missingRequired.length" class="text-error">missing: {{ missingRequired.join(', ') }}</span>
         <UiButton size="sm" :disabled="!dirty" @click="revert">Revert</UiButton>
         <UiButton size="sm" @click="duplicate">Duplicate</UiButton>
         <UiButton size="sm" variant="danger" @click="remove">Delete</UiButton>
-        <UiButton size="sm" variant="primary" :loading="saving" :disabled="!dirty" @click="save">{{ saving ? 'Saving…' : 'Save' }}</UiButton>
-      </div>
-    </div>
+      </template>
+    </UiEditorBar>
 
-    <p v-if="schema.editorNote" class="text-sm text-neutral-400">{{ schema.editorNote }}</p>
+    <p v-if="schema.editorNote">{{ schema.editorNote }}</p>
 
     <UiTabs
       :tabs="[{ key: 'fields', label: 'Fields' }, { key: 'raw', label: 'Raw JSON' }]"
@@ -318,34 +311,34 @@ function widgetFor(field: EntityFieldSpec): string {
       @update:model-value="(v: string) => { if (v === 'raw') openRaw(); else tab = 'fields' }"
     />
 
-    <div v-if="tab === 'fields'" class="pt-4 space-y-4">
+    <div v-if="tab === 'fields'" class="tabpane space-y-2">
       <UiPanel title="Prototype inheritance">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <label class="block text-sm">
-            <span class="block text-neutral-400 mb-1">parent_id (inherits from another {{ schema.singular.toLowerCase() }})</span>
+          <label class="block">
+            <span class="block mb-1">parent_id (inherits from another {{ schema.singular.toLowerCase() }})</span>
             <input
               v-model="parentId"
               list="parent-candidates"
               :placeholder="`${entityType} id, e.g. ${schema.idPlaceholder}`"
-              class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+              class="w-full font-mono"
             />
             <datalist id="parent-candidates">
               <option v-for="c in parentCandidates" :key="c.entity_id" :value="c.entity_id">{{ c.doc.name ?? c.entity_id }}</option>
             </datalist>
           </label>
-          <div class="text-xs space-y-1">
-            <div v-if="inheritance.missing" class="text-red-400">parent '{{ inheritance.missing }}' does not exist</div>
+          <div class="space-y-1">
+            <div v-if="inheritance.missing" class="text-error">parent '{{ inheritance.missing }}' does not exist</div>
             <template v-else-if="inheritance.chain.length">
-              <p class="text-neutral-400">Chain: {{ inheritance.chain.join(' → ') }} → <span class="text-neutral-200">{{ entityId }}</span></p>
-              <p v-if="inheritance.inheritedOnly.length" class="text-neutral-400">
-                Inherited keys: <span class="font-mono text-emerald-400">{{ inheritance.inheritedOnly.join(', ') }}</span>
+              <p class="">Chain: {{ inheritance.chain.join(' → ') }} → <span class="">{{ entityId }}</span></p>
+              <p v-if="inheritance.inheritedOnly.length" class="">
+                Inherited keys: <span class="font-mono text-navy">{{ inheritance.inheritedOnly.join(', ') }}</span>
               </p>
               <details>
-                <summary class="cursor-pointer text-neutral-400">Resolved merge preview</summary>
-                <pre class="mt-2 bg-neutral-950 border border-neutral-800 rounded p-2 text-xs overflow-auto max-h-64">{{ JSON.stringify(inheritance.merged, null, 2) }}</pre>
+                <summary class="cursor-pointer">Resolved merge preview</summary>
+                <pre class="mt-2 p-2 overflow-auto max-h-64">{{ JSON.stringify(inheritance.merged, null, 2) }}</pre>
               </details>
             </template>
-            <p v-else class="text-neutral-500">Objects deep-merge from the parent; arrays and scalars replace.</p>
+            <p v-else class="text-dim">Objects deep-merge from the parent; arrays and scalars replace.</p>
           </div>
         </div>
       </UiPanel>
@@ -355,20 +348,20 @@ function widgetFor(field: EntityFieldSpec): string {
           <label
             v-for="field in section.fields"
             :key="field.key"
-            class="block text-sm"
+            class="block"
             :class="{ 'md:col-span-2': fieldSpan(field) === 2 }"
           >
-            <span class="block text-neutral-400 mb-1 font-mono text-xs">
+            <span class="block mb-1 font-mono">
               {{ field.label ?? field.key }}
-              <span v-if="field.required" class="text-red-400" title="Required">*</span>
-              <span v-if="missingRequired.includes(field.key)" class="text-red-400"> — required</span>
+              <span v-if="field.required" class="text-error" title="Required">*</span>
+              <span v-if="missingRequired.includes(field.key)" class="text-error"> — required</span>
             </span>
 
             <template v-if="widgetFor(field) === 'textarea'">
               <textarea
                 :value="textVal(field.key)"
                 rows="3"
-                class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm"
+                class="w-full"
                 @input="setVal(field.key, ($event.target as HTMLTextAreaElement).value)"
               ></textarea>
             </template>
@@ -385,12 +378,12 @@ function widgetFor(field: EntityFieldSpec): string {
               <textarea
                 :value="jsonDisplay(field.key)"
                 rows="6"
-                class="w-full bg-neutral-950 border rounded px-2 py-1 text-xs font-mono"
-                :class="jsonErrors[field.key] ? 'border-red-700' : 'border-neutral-700'"
+                class="w-full font-mono"
+                :class="jsonErrors[field.key] ? 'is-invalid' : ''"
                 placeholder="[] or {} — empty removes the key"
                 @change="setJson(field.key, ($event.target as HTMLTextAreaElement).value)"
               ></textarea>
-              <p v-if="jsonErrors[field.key]" class="text-xs text-red-400 mt-1">{{ jsonErrors[field.key] }}</p>
+              <p v-if="jsonErrors[field.key]" class="text-error mt-1">{{ jsonErrors[field.key] }}</p>
             </template>
 
             <AdminEntityArrayField
@@ -432,6 +425,13 @@ function widgetFor(field: EntityFieldSpec): string {
               @update:model-value="(v: string) => setVal(field.key, v)"
             />
 
+            <AdminGlyphField
+              v-else-if="widgetFor(field) === 'glyph'"
+              :model-value="textVal(field.key)"
+              :placeholder="field.placeholder"
+              @update:model-value="(v: string) => setVal(field.key, v)"
+            />
+
             <AdminEntityRefField
               v-else-if="widgetFor(field) === 'ref'"
               :model-value="textVal(field.key)"
@@ -443,7 +443,7 @@ function widgetFor(field: EntityFieldSpec): string {
             <select
               v-else-if="widgetFor(field) === 'bool'"
               :value="boolVal(field.key) ? 'true' : 'false'"
-              class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+              class="w-full font-mono"
               @change="setVal(field.key, ($event.target as HTMLSelectElement).value === 'true')"
             >
               <option value="false">false</option>
@@ -453,7 +453,7 @@ function widgetFor(field: EntityFieldSpec): string {
             <select
               v-else-if="widgetFor(field) === 'select'"
               :value="textVal(field.key)"
-              class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+              class="w-full font-mono"
               @change="setVal(field.key, ($event.target as HTMLSelectElement).value)"
             >
               <option v-for="o in field.options ?? []" :key="o.value" :value="o.value">{{ o.label }}</option>
@@ -466,7 +466,7 @@ function widgetFor(field: EntityFieldSpec): string {
               :min="field.min"
               :max="field.max"
               :value="numberVal(field.key)"
-              class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+              class="w-full font-mono"
               @input="setVal(field.key, Number(($event.target as HTMLInputElement).value))"
             />
 
@@ -474,37 +474,35 @@ function widgetFor(field: EntityFieldSpec): string {
               v-else
               :value="textVal(field.key)"
               :placeholder="field.placeholder"
-              class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+              class="w-full font-mono"
               @input="setVal(field.key, ($event.target as HTMLInputElement).value)"
             />
 
-            <span v-if="field.help" class="block text-xs text-neutral-500 mt-1">{{ field.help }}</span>
+            <span v-if="field.help" class="block text-dim mt-1">{{ field.help }}</span>
           </label>
         </div>
       </UiPanel>
 
       <UiPanel v-if="extraKeys.length" title="Extra keys (not in schema)">
-        <ul class="text-xs font-mono text-neutral-400 space-y-1">
+        <ul class="font-mono space-y-1">
           <li v-for="k in extraKeys" :key="k">
-            {{ k }} = <span class="text-neutral-500">{{ JSON.stringify(doc[k]) }}</span>
+            {{ k }} = <span class="text-dim">{{ JSON.stringify(doc[k]) }}</span>
           </li>
         </ul>
-        <p class="text-xs text-neutral-500 mt-2">Editable via the Raw JSON tab.</p>
+        <p class="text-dim mt-2">Editable via the Raw JSON tab.</p>
       </UiPanel>
     </div>
 
-    <div v-else class="pt-4">
-      <div class="bg-neutral-900 border border-neutral-800 rounded p-4 space-y-2">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-semibold">Raw document</h3>
-          <div class="flex gap-2">
-            <UiButton size="sm" variant="primary" @click="applyRaw">Apply</UiButton>
-            <UiButton size="sm" @click="tab = 'fields'">Cancel</UiButton>
-          </div>
+    <div v-else class="tabpane space-y-2">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold">Raw document</h3>
+        <div class="flex gap-2">
+          <UiButton size="sm" @click="tab = 'fields'">Cancel</UiButton>
+          <UiButton size="sm" variant="primary" @click="applyRaw">Apply</UiButton>
         </div>
-        <textarea v-model="rawText" rows="24" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs font-mono"></textarea>
-        <p v-if="rawError" class="text-xs text-red-400">{{ rawError }}</p>
       </div>
+      <textarea v-model="rawText" rows="24" class="w-full font-mono" spellcheck="false"></textarea>
+      <p v-if="rawError" class="notice notice-error">{{ rawError }}</p>
     </div>
 
     <UiConfirmDialog ref="confirmRef" />

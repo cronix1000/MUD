@@ -33,6 +33,8 @@ const draft = reactive({
 })
 
 const componentsText = ref('')
+const toast = useToast()
+const { dirty, markLoaded, markRaw } = useDraftDirty(() => [draft, componentsText.value, parentId.value])
 const advancedMode = ref(false)
 const advancedDirty = ref(false)
 
@@ -45,6 +47,7 @@ watchEffect(() => {
   draft.station_type = String(d.station_type ?? '')
   draft.script = String(d.script ?? d.script_ref ?? '')
   componentsText.value = d.components === undefined ? '' : JSON.stringify(d.components, null, 2)
+  markLoaded()
 })
 
 function parseEnvelope(raw: string): Record<string, unknown> {
@@ -95,7 +98,6 @@ function adoptAdvancedEdits() {
 
 const saving = ref(false)
 const error = ref<string | null>(null)
-const success = ref<string | null>(null)
 
 const showRaw = ref(false)
 const rawText = ref('')
@@ -112,6 +114,7 @@ function applyRaw() {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error('doc must be a JSON object')
     }
+    markRaw()
     currentDoc.value = parsed
     rawError.value = null
     showRaw.value = false
@@ -123,7 +126,6 @@ function applyRaw() {
 async function save() {
   saving.value = true
   error.value = null
-  success.value = null
   try {
     let components: Record<string, unknown> | null = null
     if (componentsText.value.trim()) {
@@ -151,7 +153,7 @@ async function save() {
       method: 'PUT',
       body: { doc: next, parent_id: parentId.value.trim() || null },
     })
-    success.value = 'Saved.'
+    toast.success('Saved')
     await refresh()
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string }; message?: string }
@@ -164,58 +166,57 @@ async function save() {
 
 <template>
   <div class="space-y-4">
-    <div class="flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <button class="text-sky-400 hover:underline text-sm" @click="emit('close')">← back</button>
-        <h2 class="text-xl font-semibold font-mono truncate">{{ draft.name || props.entityId }} <span class="text-neutral-500 text-sm">({{ props.entityId }})</span></h2>
-      </div>
-      <div class="flex items-center gap-2">
-        <button class="px-3 py-1.5 rounded bg-neutral-800 hover:bg-neutral-700 text-sm" @click="openRaw">Raw JSON</button>
-        <button class="px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-sm disabled:opacity-50" :disabled="saving" @click="save">
-          {{ saving ? 'Saving…' : 'Save' }}
-        </button>
-      </div>
-    </div>
+    <UiEditorBar
+      :title="draft.name || props.entityId"
+      :subtitle="props.entityId"
+      :dirty="dirty"
+      :saving="saving"
+      @back="emit('close')"
+      @save="save"
+    >
+      <template #actions>
+        <button type="button" @click="openRaw">Raw JSON</button>
+      </template>
+    </UiEditorBar>
 
-    <div v-if="error" class="bg-red-900/40 border border-red-700 rounded px-3 py-2 text-sm text-red-200">{{ error }}</div>
-    <div v-if="success" class="bg-emerald-900/40 border border-emerald-700 rounded px-3 py-2 text-sm text-emerald-200">{{ success }}</div>
+    <div v-if="error" class="notice notice-error">{{ error }}</div>
 
-    <div v-if="showRaw" class="bg-neutral-900 border border-neutral-800 rounded p-4 space-y-2">
+    <div v-if="showRaw" class="p-4 space-y-2 panel">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-semibold">Raw document</h3>
+        <h3 class="font-bold">Raw document</h3>
         <div class="flex gap-2">
-          <button class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 rounded" @click="applyRaw">Apply</button>
-          <button class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 rounded" @click="showRaw = false">Cancel</button>
+          <button class="" @click="applyRaw">Apply</button>
+          <button class="" @click="showRaw = false">Cancel</button>
         </div>
       </div>
-      <textarea v-model="rawText" rows="18" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs font-mono"></textarea>
-      <p v-if="rawError" class="text-xs text-red-300">{{ rawError }}</p>
+      <textarea v-model="rawText" rows="18" class="w-full font-mono"></textarea>
+      <p v-if="rawError" class="text-error">{{ rawError }}</p>
     </div>
 
-    <div class="bg-neutral-900 border border-neutral-800 rounded p-4">
-      <h3 class="text-sm font-semibold mb-2">Identity</h3>
+    <div class="p-4 panel">
+      <h3 class="font-bold mb-2">Identity</h3>
       <div class="grid grid-cols-3 gap-3">
-        <label class="col-span-2 text-sm">
-          <span class="block text-neutral-400 mb-1">name</span>
-          <input v-model="draft.name" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1" />
+        <label class="col-span-2">
+          <span class="block mb-1">name</span>
+          <input v-model="draft.name" class="w-full" />
         </label>
-        <label class="text-sm">
-          <span class="block text-neutral-400 mb-1">char</span>
-          <input v-model="draft.char" maxlength="1" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-center" />
+        <label class="">
+          <span class="block mb-1">char</span>
+          <input v-model="draft.char" maxlength="1" class="w-full font-mono text-center" />
         </label>
-        <label class="col-span-3 text-sm">
+        <label class="col-span-3">
           <AdminWikiText v-model="draft.description" :rows="3" />
         </label>
-        <label class="text-sm">
-          <span class="block text-neutral-400 mb-1">color</span>
-          <select v-model="draft.color" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono">
+        <label class="">
+          <span class="block mb-1">color</span>
+          <select v-model="draft.color" class="w-full font-mono">
             <option value="">— none —</option>
             <option v-for="c in ANSI_COLORS" :key="c.code" :value="c.code">{{ c.code }} {{ c.label }}</option>
           </select>
         </label>
-        <label class="col-span-2 text-sm">
-          <span class="block text-neutral-400 mb-1">station_type (crafting station tag)</span>
-          <input v-model="draft.station_type" list="station-type-suggestions" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono" />
+        <label class="col-span-2">
+          <span class="block mb-1">station_type (crafting station tag)</span>
+          <input v-model="draft.station_type" list="station-type-suggestions" class="w-full font-mono" />
           <datalist id="station-type-suggestions">
             <option v-for="s in STATION_TYPE_VALUES" :key="s" :value="s" />
           </datalist>
@@ -223,17 +224,17 @@ async function save() {
       </div>
     </div>
 
-    <div class="bg-neutral-900 border border-neutral-800 rounded p-4">
-      <h3 class="text-sm font-semibold mb-2">Script</h3>
-      <label class="block text-sm">
-        <span class="block text-neutral-400 mb-1">script (WikiId, e.g. <span class="font-mono">[[interactable:my_script]]</span>)</span>
+    <div class="p-4 panel">
+      <h3 class="font-bold mb-2">Script</h3>
+      <label class="block">
+        <span class="block mb-1">script (WikiId, e.g. <span class="font-mono">[[interactable:my_script]]</span>)</span>
         <AdminWikiIdInput v-model="draft.script" />
       </label>
     </div>
 
-    <div class="bg-neutral-900 border border-neutral-800 rounded p-4">
-      <h3 class="text-sm font-semibold mb-2">Components</h3>
-      <p class="text-xs text-neutral-500 mb-3">
+    <div class="p-4 panel">
+      <h3 class="font-bold mb-2">Components</h3>
+      <p class="text-dim mb-3">
         Each component is a typed wrapper over a key under <span class="font-mono">components</span>. Add the ones that apply.
       </p>
       <AdminComponentEditor
@@ -244,32 +245,32 @@ async function save() {
       />
     </div>
 
-    <div class="bg-neutral-900 border border-neutral-800 rounded p-4">
-      <h3 class="text-sm font-semibold mb-2">Advanced</h3>
-      <label class="block text-sm">
-        <span class="block text-neutral-400 mb-1">parent_id (prototype inheritance)</span>
-        <input v-model="parentId" placeholder="interactable id to inherit from, e.g. alchemy_circle" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm" />
+    <div class="p-4 panel">
+      <h3 class="font-bold mb-2">Advanced</h3>
+      <label class="block">
+        <span class="block mb-1">parent_id (prototype inheritance)</span>
+        <input v-model="parentId" placeholder="interactable id to inherit from, e.g. alchemy_circle" class="w-full font-mono" />
       </label>
     </div>
 
-    <details class="bg-neutral-900 border border-neutral-800 rounded p-4" :open="advancedMode" @toggle="(e) => advancedMode = (e.target as HTMLDetailsElement).open">
-      <summary class="text-sm font-semibold cursor-pointer">Advanced — raw components JSON</summary>
-      <p class="mt-2 text-xs text-neutral-500 mb-2">
+    <details class="p-4 panel" :open="advancedMode" @toggle="(e) => advancedMode = (e.target as HTMLDetailsElement).open">
+      <summary class="font-bold cursor-pointer">Advanced — raw components JSON</summary>
+      <p class="mt-2 text-dim mb-2">
         Hand-edit the raw envelope. Saved verbatim on Save. The typed cards above re-render only after you click <strong>Mark typed cards in sync</strong>.
       </p>
       <textarea
         :value="componentsText"
         rows="10"
-        class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+        class="w-full font-mono"
         @input="(e) => onAdvancedTextChange((e.target as HTMLTextAreaElement).value)"
       />
       <div class="mt-2 flex items-center gap-2">
         <button
           type="button"
-          class="px-2 py-1 text-xs border border-neutral-700 rounded hover:bg-neutral-800"
+          class=""
           @click="adoptAdvancedEdits"
         >Mark typed cards in sync</button>
-        <span v-if="advancedDirty" class="text-xs text-amber-400">Raw edits pending — typed cards will overwrite on next Save unless you click above.</span>
+        <span v-if="advancedDirty" class="text-warn">Raw edits pending — typed cards will overwrite on next Save unless you click above.</span>
       </div>
     </details>
   </div>

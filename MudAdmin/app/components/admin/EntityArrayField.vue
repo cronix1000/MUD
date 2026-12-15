@@ -68,17 +68,17 @@ function move(i: number, dir: -1 | 1) {
 <template>
   <div class="space-y-2">
     <div v-if="columns?.length" class="grid gap-2 items-center" :style="gridStyle">
-      <span v-for="c in columns" :key="c.key" class="text-xs text-neutral-500 font-mono">{{ c.label ?? c.key }}</span>
+      <span v-for="c in columns" :key="c.key" class="text-dim font-mono">{{ c.label ?? c.key }}</span>
       <span />
     </div>
 
-    <p v-if="!modelValue.length" class="text-xs text-neutral-500">{{ emptyLabel ?? 'No rows yet.' }}</p>
+    <p v-if="!modelValue.length" class="text-dim">{{ emptyLabel ?? 'No rows yet.' }}</p>
 
     <div v-for="(row, i) in modelValue" :key="i" class="grid gap-2 items-center" :style="gridStyle">
       <input
         v-if="isStringMode"
         :value="String(row)"
-        class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+        class="w-full font-mono"
         @input="setStringCell(i, ($event.target as HTMLInputElement).value)"
       />
       <template v-else>
@@ -87,7 +87,7 @@ function move(i: number, dir: -1 | 1) {
           v-if="c.widget === 'text'"
           :value="String(row[c.key] ?? '')"
           :placeholder="c.placeholder"
-          class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+          class="w-full font-mono"
           @input="setCell(i, c.key, ($event.target as HTMLInputElement).value)"
         />
         <input
@@ -96,13 +96,13 @@ function move(i: number, dir: -1 | 1) {
           type="number"
           :step="c.step ?? 1"
           :min="c.min"
-          class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm"
+          class="w-full"
           @input="setCell(i, c.key, Number(($event.target as HTMLInputElement).value))"
         />
         <select
           v-else-if="c.widget === 'select'"
           :value="String(row[c.key] ?? '')"
-          class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+          class="w-full font-mono"
           @change="setCell(i, c.key, ($event.target as HTMLSelectElement).value)"
         >
           <option v-for="o in c.options ?? []" :key="o.value" :value="o.value">{{ o.label }}</option>
@@ -122,13 +122,13 @@ function move(i: number, dir: -1 | 1) {
         </template>
       </template>
       <div class="flex items-center justify-end gap-1">
-        <button type="button" class="px-1.5 py-0.5 text-xs bg-neutral-800 hover:bg-neutral-700 rounded disabled:opacity-30" :disabled="i === 0" @click="move(i, -1)">↑</button>
-        <button type="button" class="px-1.5 py-0.5 text-xs bg-neutral-800 hover:bg-neutral-700 rounded disabled:opacity-30" :disabled="i === modelValue.length - 1" @click="move(i, 1)">↓</button>
-        <button type="button" class="px-1.5 py-0.5 text-xs bg-red-900/60 hover:bg-red-800 rounded" @click="removeRow(i)">✕</button>
+        <button type="button" class="" :disabled="i === 0" @click="move(i, -1)">↑</button>
+        <button type="button" class="" :disabled="i === modelValue.length - 1" @click="move(i, 1)">↓</button>
+        <button type="button" class="" @click="removeRow(i)">✕</button>
       </div>
     </div>
 
-    <button type="button" class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 rounded" @click="addRow">
+    <button type="button" class="" @click="addRow">
       {{ addLabel ?? '+ Add row' }}
     </button>
   </div>

@@ -11,6 +11,9 @@ interface RoomDocRow {
     height?: number | null
     spawn_x?: number | null
     spawn_y?: number | null
+    zone_id?: number | null
+    layout?: unknown
+    spawns?: unknown
     exits?: Record<string, Record<string, unknown>>
   }
 }
@@ -50,6 +53,18 @@ export default defineEventHandler(async (event) => {
     height: r.doc.height ?? null,
     spawn_x: r.doc.spawn_x ?? null,
     spawn_y: r.doc.spawn_y ?? null,
+    zone_id: r.doc.zone_id == null ? null : Number(r.doc.zone_id),
+    layout: Array.isArray(r.doc.layout) ? r.doc.layout.map(String) : [],
+    spawns: Array.isArray(r.doc.spawns)
+      ? r.doc.spawns
+          .filter((s): s is Record<string, unknown> => !!s && typeof s === 'object')
+          .map((s) => ({
+            x: Number(s.x ?? 0),
+            y: Number(s.y ?? 0),
+            type: String(s.type ?? ''),
+            template_id: s.template_id == null ? null : String(s.template_id),
+          }))
+      : [],
   }))
 
   const exits: FlatExit[] = []

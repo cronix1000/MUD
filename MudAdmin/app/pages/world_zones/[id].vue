@@ -10,5 +10,5 @@ await navigateTo(`/entities/zone/${encodeURIComponent(zoneEntityId)}`, { replace
 </script>
 
 <template>
-  <div class="text-neutral-400">Zone moved to <NuxtLink :to="`/entities/zone/${encodeURIComponent(zoneEntityId)}`" class="text-sky-400 hover:underline">/entities/zone/{{ zoneEntityId }}</NuxtLink></div>
+  <div class="">Zone moved to <NuxtLink :to="`/entities/zone/${encodeURIComponent(zoneEntityId)}`" class="text-link hover:underline">/entities/zone/{{ zoneEntityId }}</NuxtLink></div>
 </template>

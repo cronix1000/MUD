@@ -8,5 +8,5 @@ await navigateTo(`/entities/region/${encodeURIComponent(composite.value)}`, { re
 </script>
 
 <template>
-  <div class="text-neutral-400 text-sm">Redirecting to the region editor…</div>
+  <div class="">Redirecting to the region editor…</div>
 </template>

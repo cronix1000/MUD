@@ -4,5 +4,5 @@ await navigateTo('/entities/quest', { replace: true })
 </script>
 
 <template>
-  <div class="text-neutral-400">Quests moved to <NuxtLink to="/entities/quest" class="text-sky-400 hover:underline">/entities/quest</NuxtLink></div>
+  <div class="">Quests moved to <NuxtLink to="/entities/quest" class="text-link hover:underline">/entities/quest</NuxtLink></div>
 </template>

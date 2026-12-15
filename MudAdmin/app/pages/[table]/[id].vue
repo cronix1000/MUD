@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { encodeCompositeKey, isCompositeKey } from '~/utils/composite-key'
-
-interface ColumnInfo { cid: number; name: string; type: string; notnull: 0 | 1; dflt_value: unknown; pk: 0 | 1 }
+import type { ColumnInfo } from '~/utils/column-info'
 
 definePageMeta({ layout: 'admin' })
 
 const route = useRoute()
+const toast = useToast()
 const table = computed(() => {
   const p = route.params.table
   return Array.isArray(p) ? p[0] : String(p)
@@ -15,105 +15,137 @@ const idRaw = computed(() => {
   return Array.isArray(p) ? p.join('/') : String(p)
 })
 
-const { data, refresh } = await useFetch<{ columns: ColumnInfo[]; rows: Record<string, unknown>[] }>(
-  () => `/api/tables/${table.value}`,
+const { data, refresh, error: loadError } = await useFetch<{ columns: ColumnInfo[]; row: Record<string, unknown> }>(
+  () => `/api/tables/${table.value}/${encodeURIComponent(idRaw.value)}`,
 )
 
 const composite = computed(() => isCompositeKey(table.value))
+const loadMessage = computed(() => (loadError.value as { data?: { statusMessage?: string } } | null)?.data?.statusMessage ?? `Could not load ${table.value}.`)
+const row = computed(() => data.value?.row)
 
-function compositeFields(t: string): string[] {
-  const map: Record<string, string[]> = {
-    world_rooms: ['region_id', 'room_id'],
-    world_terrains: ['symbol'],
-    world_loot_tables: ['table_id'],
-    world_dialogues: ['node_id'],
-    world_quests: ['quest_id'],
-    world_quest_objectives: ['quest_id', 'ordinal'],
-    world_quest_rewards: ['quest_id', 'ordinal'],
-  }
-  return map[t] ?? []
+function isJsonColumn(c: ColumnInfo): boolean {
+  const t = (c.type || '').toLowerCase()
+  return c.name.endsWith('_json') || t === 'json' || t === 'jsonb'
 }
 
-const row = computed<Record<string, unknown> | undefined>(() => {
-  if (!data.value?.rows.length) return undefined
-  if (composite.value) {
-    const spec = compositeFields(table.value)
-    const parts = decodeURIComponent(idRaw.value).split('::')
-    return data.value.rows.find((r) =>
-      spec.every((f, i) => String(r[f]) === (parts[i] ?? '')),
-    )
-  }
-  const pkName = data.value.columns.find((c) => c.pk === 1)?.name ?? 'id'
-  return data.value.rows.find((r) => String(r[pkName]) === idRaw.value)
-})
+function toText(v: unknown): string {
+  if (v === null || v === undefined) return ''
+  return typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v)
+}
 
-const pk = computed(() => data.value?.columns.find((c) => c.pk === 1)?.name ?? null)
+const original = ref<Record<string, string>>({})
 const draft = ref<Record<string, string>>({})
 
-watchEffect(() => {
-  if (row.value) {
-    const next: Record<string, string> = {}
-    for (const c of data.value?.columns ?? []) {
-      const v = row.value[c.name]
-      next[c.name] = v === null || v === undefined ? '' : String(v)
+function loadFrom(r: Record<string, unknown>) {
+  const next: Record<string, string> = {}
+  for (const c of data.value?.columns ?? []) next[c.name] = toText(r[c.name])
+  original.value = next
+  draft.value = { ...next }
+}
+
+watch(() => JSON.stringify(row.value), () => { if (row.value) loadFrom(row.value) }, { immediate: true })
+
+const editable = computed(() => (data.value?.columns ?? []).filter((c) => c.pk !== 1))
+const changed = computed(() => editable.value.filter((c) => draft.value[c.name] !== original.value[c.name]))
+const dirty = computed(() => changed.value.length > 0)
+
+const jsonErrors = computed(() => changed.value
+  .filter((c) => isJsonColumn(c))
+  .filter((c) => {
+    const raw = (draft.value[c.name] ?? '').trim()
+    if (!raw) return false
+    try {
+      JSON.parse(raw)
+      return false
+    } catch {
+      return true
     }
-    draft.value = next
-  }
-})
+  })
+  .map((c) => c.name))
+
+useDirtyGuard(dirty)
+useStatusText(() => (dirty.value ? 'Modified' : ''))
 
 const saving = ref(false)
 const error = ref<string | null>(null)
+
 async function save() {
-  if (!row.value) return
+  if (!row.value || !dirty.value || saving.value) return
+  if (jsonErrors.value.length) {
+    toast.error(`Not valid JSON: ${jsonErrors.value.join(', ')}`)
+    return
+  }
+  const body: Record<string, unknown> = {}
+  for (const c of changed.value) {
+    const raw = draft.value[c.name] ?? ''
+    body[c.name] = raw === '' && c.notnull === 0 ? null : raw
+  }
   saving.value = true
   error.value = null
   try {
     const urlKey = composite.value ? encodeCompositeKey(table.value, row.value) : idRaw.value
-    await $fetch(`/api/tables/${table.value}/${encodeURIComponent(urlKey)}`, {
-      method: 'PUT',
-      body: draft.value,
-    })
+    await $fetch(`/api/tables/${table.value}/${encodeURIComponent(urlKey)}`, { method: 'PUT', body })
+    toast.success('Saved')
     await refresh()
   } catch (e: unknown) {
     const err = e as { data?: { statusMessage?: string }; statusMessage?: string }
     error.value = err?.data?.statusMessage ?? err?.statusMessage ?? 'Save failed'
+    toast.error(error.value)
   } finally {
     saving.value = false
   }
 }
+
+function rowsFor(c: ColumnInfo): number {
+  if (!isJsonColumn(c)) return 1
+  return Math.min(14, Math.max(3, (draft.value[c.name] ?? '').split('\n').length))
+}
 </script>
 
 <template>
-  <div>
-    <AdminRoomEditor v-if="composite && table === 'world_rooms'" :composite-key="idRaw" @close="navigateTo(`/${table}`)" />
-    <div v-else>
-      <div class="flex items-center gap-3 mb-4">
-        <NuxtLink :to="`/${table}`" class="text-sky-400 hover:underline text-sm">← back</NuxtLink>
-        <h2 class="text-xl font-semibold font-mono">{{ table }} / {{ idRaw }}</h2>
-      </div>
-
-      <div v-if="!row" class="text-neutral-400">Row not found.</div>
-
-      <form v-else class="space-y-3 max-w-3xl" @submit.prevent="save">
-        <div v-for="c in data?.columns" :key="c.name" class="grid grid-cols-3 gap-2 items-start">
-          <label class="text-sm font-mono pt-2">
-            {{ c.name }}
-            <span class="text-neutral-500">({{ c.type }})</span>
-          </label>
-          <textarea
-            v-model="draft[c.name]"
-            :rows="c.name.endsWith('_json') ? 6 : 1"
-            :disabled="c.pk === 1"
-            class="col-span-2 bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm disabled:opacity-50"
-          />
-        </div>
-        <div v-if="error" class="text-red-400 text-sm">{{ error }}</div>
-        <div class="flex gap-2">
-          <button type="submit" :disabled="saving" class="px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-sm disabled:opacity-50">
-            {{ saving ? 'Saving…' : 'Save' }}
-          </button>
-        </div>
-      </form>
+  <AdminRoomEditor v-if="composite && table === 'world_rooms'" :entity-id="idRaw" @close="navigateTo('/entities/room')" />
+  <div v-else class="space-y-2">
+    <div class="toolbar">
+      <UiButton size="sm" @click="navigateTo(`/${table}`)">◄ Back</UiButton>
+      <span class="divider" />
+      <span class="font-bold font-mono">{{ table }}</span>
+      <span class="font-mono text-dim">{{ idRaw }}</span>
+      <span v-if="dirty" class="badge">Modified</span>
+      <span class="flex-1"></span>
+      <UiButton size="sm" :disabled="!dirty || saving" @click="row && loadFrom(row)">Revert</UiButton>
+      <UiButton size="sm" variant="primary" :disabled="!dirty || saving" @click="save">{{ saving ? 'Saving…' : 'Save' }}</UiButton>
     </div>
+
+    <p v-if="loadError" class="notice notice-error">{{ loadMessage }}</p>
+    <p v-else-if="!row" class="notice notice-error">Row not found.</p>
+
+    <form v-else class="space-y-2" @submit.prevent="save">
+      <UiPanel :title="`${table} row`">
+        <div class="w-full space-y-2">
+          <div
+            v-for="c in data?.columns"
+            :key="c.name"
+            class="grid grid-cols-[minmax(120px,200px)_1fr] md:grid-cols-[200px_minmax(0,560px)] gap-3 items-start"
+          >
+            <label class="font-mono pt-1" :for="`col-${c.name}`">
+              {{ c.name }}
+              <span class="text-dim">({{ c.type }})</span>
+              <span v-if="c.pk === 1" class="text-navy ml-1">[key]</span>
+            </label>
+            <textarea
+              :id="`col-${c.name}`"
+              v-model="draft[c.name]"
+              :rows="rowsFor(c)"
+              :disabled="c.pk === 1"
+              spellcheck="false"
+              class="w-full font-mono"
+              :class="jsonErrors.includes(c.name) ? 'is-invalid' : ''"
+            ></textarea>
+          </div>
+        </div>
+      </UiPanel>
+      <p v-if="error" class="notice notice-error">{{ error }}</p>
+      <p class="text-dim">Only the fields you change are saved. JSON fields must stay valid JSON; clear one to store null.</p>
+    </form>
   </div>
 </template>

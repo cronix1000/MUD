@@ -1,94 +1,102 @@
 <script setup lang="ts">
-interface ColumnInfo { cid: number; name: string; type: string; notnull: 0 | 1; dflt_value: unknown; pk: 0 | 1 }
+import type { ColumnInfo } from '~/utils/column-info'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   row: Record<string, unknown>
   columns: ColumnInfo[]
   table: string
   rowKey: string
   editHref: string
-}>()
+  canDelete?: boolean
+}>(), {
+  canDelete: true,
+})
 
 const emit = defineEmits<{
   close: []
   delete: [row: Record<string, unknown>]
 }>()
 
-function formatValue(v: unknown): string {
-  if (v === null || v === undefined) return ''
-  if (typeof v === 'object') return JSON.stringify(v, null, 2)
-  return String(v)
-}
-
 function isJsonColumn(name: string): boolean {
   return name.endsWith('_json')
 }
 
-function tryParse(v: unknown): unknown {
+function asJson(v: unknown): string | null {
+  if (typeof v === 'object' && v !== null) return JSON.stringify(v, null, 2)
   if (typeof v !== 'string') return null
-  try { return JSON.parse(v) } catch { return null }
+  try {
+    return JSON.stringify(JSON.parse(v), null, 2)
+  } catch {
+    return null
+  }
 }
 
-function copyValue(name: string, value: unknown) {
-  const s = typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)
-  navigator.clipboard?.writeText(s).catch(() => {})
+function displayValue(v: unknown): string {
+  if (v === null || v === undefined) return ''
+  return typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v)
+}
+
+function copyValue(value: unknown) {
+  navigator.clipboard?.writeText(displayValue(value)).catch(() => {})
 }
 
 function copyKey() {
   navigator.clipboard?.writeText(props.rowKey).catch(() => {})
 }
-
-const isPrimary = (col: ColumnInfo): boolean => col.pk === 1
 </script>
 
 <template>
-  <div class="fixed inset-0 z-40 flex justify-end bg-black/40" @click.self="emit('close')">
-    <div class="w-[480px] max-w-full h-full bg-neutral-950 border-l border-neutral-800 flex flex-col">
-      <div class="flex items-center justify-between p-4 border-b border-neutral-800">
-        <div class="flex-1 min-w-0">
-          <div class="text-xs uppercase tracking-wide text-neutral-500">{{ table }}</div>
-          <div class="font-mono text-sm truncate">{{ rowKey || '—' }}</div>
-        </div>
-        <button class="text-neutral-400 hover:text-neutral-200 px-2" @click="emit('close')">✕</button>
+  <div class="overlay drawer-host" @click.self="emit('close')">
+    <div class="win drawer" role="dialog" aria-modal="true" :aria-label="`${table} row`">
+      <div class="win-title">
+        <UiIcon name="grid" :size="16" />
+        <span>{{ table }}</span>
+        <button type="button" class="win-close" aria-label="Close" @click="emit('close')">
+          <UiIcon name="close" :size="8" />
+        </button>
       </div>
-      <div class="flex gap-2 px-4 py-2 border-b border-neutral-800">
-        <NuxtLink
-          :to="editHref"
-          class="px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-sm"
-        >Edit full →</NuxtLink>
-        <button class="px-3 py-1.5 rounded bg-neutral-800 hover:bg-neutral-700 text-sm" @click="copyKey">Copy key</button>
-        <button class="px-3 py-1.5 rounded bg-red-700 hover:bg-red-600 text-sm ml-auto" @click="emit('delete', row)">Delete</button>
+      <div class="toolbar drawer-bar">
+        <span class="font-mono truncate">{{ rowKey || '—' }}</span>
+        <UiButton size="sm" @click="copyKey">Copy key</UiButton>
+        <span class="flex-1"></span>
+        <NuxtLink v-if="editHref" :to="editHref" class="btn btn-primary">Edit</NuxtLink>
+        <UiButton v-if="canDelete" size="sm" variant="danger" @click="emit('delete', row)">Delete</UiButton>
       </div>
-      <div class="flex-1 overflow-auto p-4 space-y-3">
-        <div v-for="c in columns" :key="c.name" class="bg-neutral-900 border border-neutral-800 rounded p-3">
-          <div class="flex items-center justify-between mb-1">
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-mono text-neutral-400">{{ c.name }}</span>
-              <span class="text-xs text-neutral-600">({{ c.type }})</span>
-              <span v-if="isPrimary(c)" class="text-xs px-1.5 rounded bg-emerald-900/40 text-emerald-300 border border-emerald-700/50">PK</span>
+      <div class="flex-1 overflow-auto p-2 space-y-2">
+        <fieldset v-for="c in columns" :key="c.name" class="mb-0">
+          <legend class="font-mono">
+            {{ c.name }}
+            <span class="text-dim">({{ c.type }})</span>
+            <span v-if="c.pk === 1" class="text-navy">key</span>
+          </legend>
+          <div class="flex items-start gap-2">
+            <div class="flex-1 min-w-0">
+              <pre v-if="isJsonColumn(c.name) || typeof row[c.name] === 'object'" class="term p-2 overflow-auto max-h-48 whitespace-pre">{{ asJson(row[c.name]) ?? displayValue(row[c.name]) }}</pre>
+              <div v-else class="font-mono break-all">{{ displayValue(row[c.name]) || '—' }}</div>
             </div>
-            <button class="text-xs text-neutral-500 hover:text-neutral-300" @click="copyValue(c.name, row[c.name])">copy</button>
+            <button type="button" class="btn-link shrink-0" @click="copyValue(row[c.name])">Copy</button>
           </div>
-          <div v-if="isJsonColumn(c.name) && row[c.name]" class="space-y-1">
-            <details>
-              <summary class="text-xs text-neutral-500 cursor-pointer">raw</summary>
-              <pre class="text-xs text-neutral-300 bg-neutral-950 p-2 rounded mt-1 overflow-auto max-h-40"><code>{{ formatValue(row[c.name]) }}</code></pre>
-            </details>
-            <div v-if="tryParse(row[c.name])" class="text-xs font-mono text-neutral-200 bg-neutral-950 p-2 rounded">
-              <div v-for="(v, k) in (tryParse(row[c.name]) as Record<string, unknown>)" :key="k" class="flex gap-2">
-                <span class="text-neutral-500 w-32 truncate">{{ k }}</span>
-                <span class="text-neutral-300">{{ String(typeof v === 'object' ? JSON.stringify(v) : v) }}</span>
-              </div>
-            </div>
-          </div>
-          <div v-else-if="typeof row[c.name] === 'object' && row[c.name]">
-            <pre class="text-xs text-neutral-300 bg-neutral-950 p-2 rounded overflow-auto"><code>{{ formatValue(row[c.name]) }}</code></pre>
-          </div>
-          <div v-else class="text-sm font-mono text-neutral-100 break-all">
-            {{ formatValue(row[c.name]) || '—' }}
-          </div>
-        </div>
+        </fieldset>
       </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.drawer-host {
+  justify-content: flex-end;
+  align-items: stretch;
+  background: rgba(0, 0, 0, 0.2);
+}
+.drawer {
+  display: flex;
+  flex-direction: column;
+  width: 480px;
+  max-width: 100%;
+  height: 100%;
+}
+.drawer-bar {
+  padding: 4px 2px;
+  border-bottom: 1px solid var(--shadow);
+}
+</style>

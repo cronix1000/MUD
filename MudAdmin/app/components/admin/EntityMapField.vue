@@ -83,7 +83,7 @@ const gridTemplate = computed(() => {
 
 <template>
   <div class="space-y-2">
-    <div class="grid gap-2 items-center text-xs text-neutral-500 font-mono" :style="{ gridTemplateColumns: gridTemplate }">
+    <div class="grid gap-2 items-center text-dim font-mono" :style="{ gridTemplateColumns: gridTemplate }">
       <span>{{ keyLabel ?? 'key' }}</span>
       <template v-if="value === 'fields'">
         <span v-for="vf in valueFields" :key="vf.key">{{ vf.label ?? vf.key }}</span>
@@ -92,13 +92,13 @@ const gridTemplate = computed(() => {
       <span />
     </div>
 
-    <p v-if="!entries.length" class="text-xs text-neutral-500">No entries yet.</p>
+    <p v-if="!entries.length" class="text-dim">No entries yet.</p>
 
     <div v-for="[key, val] in entries" :key="key" class="grid gap-2 items-center" :style="{ gridTemplateColumns: gridTemplate }">
       <input
         :value="key"
         :list="datalistId"
-        class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+        class="w-full font-mono"
         @change="setEntry(key, ($event.target as HTMLInputElement).value.trim(), val)"
       />
       <datalist :id="datalistId">
@@ -113,13 +113,13 @@ const gridTemplate = computed(() => {
             :step="vf.step ?? 1"
             :min="vf.min"
             :value="Number((val as Record<string, unknown>)[vf.key] ?? 0)"
-            class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm"
+            class="w-full"
             @input="setField(key, vf.key, Number(($event.target as HTMLInputElement).value))"
           />
           <input
             v-else-if="vf.widget === 'text'"
             :value="String((val as Record<string, unknown>)[vf.key] ?? '')"
-            class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm"
+            class="w-full"
             @input="setField(key, vf.key, ($event.target as HTMLInputElement).value)"
           />
           <input
@@ -135,37 +135,37 @@ const gridTemplate = computed(() => {
         type="number"
         step="any"
         :value="Number(val)"
-        class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm"
+        class="w-full"
         @input="setEntry(key, key, Number(($event.target as HTMLInputElement).value))"
       />
       <div v-else-if="value === 'json'" class="col-span-1">
         <textarea
           :value="JSON.stringify(val, null, 0) ?? ''"
           rows="1"
-          class="w-full bg-neutral-950 border rounded px-2 py-1 text-xs font-mono"
-          :class="jsonErrors[key] ? 'border-red-700' : 'border-neutral-700'"
+          class="w-full font-mono"
+          :class="jsonErrors[key] ? 'border-error' : 'border-shadow'"
           @change="setJsonValue(key, ($event.target as HTMLTextAreaElement).value)"
         ></textarea>
-        <p v-if="jsonErrors[key]" class="text-xs text-red-400">{{ jsonErrors[key] }}</p>
+        <p v-if="jsonErrors[key]" class="text-error">{{ jsonErrors[key] }}</p>
       </div>
       <input
         v-else
         :value="String(val ?? '')"
-        class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm"
+        class="w-full"
         @input="setEntry(key, key, ($event.target as HTMLInputElement).value)"
       />
 
-      <button type="button" class="px-1.5 py-0.5 text-xs bg-red-900/60 hover:bg-red-800 rounded" @click="removeEntry(key)">✕</button>
+      <button type="button" class="" @click="removeEntry(key)">✕</button>
     </div>
 
     <div class="flex gap-2">
       <input
         v-model="draftKey"
         :placeholder="`${keyLabel ?? 'key'}…`"
-        class="bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+        class="font-mono"
         @keydown.enter.prevent="addEntry"
       />
-      <button type="button" class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 rounded" @click="addEntry">+ Add</button>
+      <button type="button" class="" @click="addEntry">+ Add</button>
     </div>
   </div>
 </template>

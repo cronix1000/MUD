@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { entityHref, ENTITY_COLORS, ENTITY_ICONS, knownTypes } from '~/utils/wikiParser'
+import { entityHref, knownTypes } from '~/utils/wikiParser'
 import type { EntityType } from '~/utils/wikiParser'
 
 const props = defineProps<{
@@ -153,10 +153,6 @@ function onKey(e: KeyboardEvent) {
   }
 }
 
-function safeType(t: string): EntityType {
-  return knownTypes.includes(t as EntityType) ? (t as EntityType) : 'item'
-}
-
 const inputRef = ref<HTMLInputElement | null>(null)
 
 function badgeFor(value: string): { type: EntityType; id: string } | null {
@@ -173,12 +169,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="relative">
+  <div class="flex items-center gap-1">
     <input
       ref="inputRef"
       :value="text"
       :placeholder="placeholder"
-      class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+      class="w-full min-w-0 font-mono"
       @input="onInput"
       @keydown="onKey"
       @keyup="detectTrigger"
@@ -188,18 +184,14 @@ onBeforeUnmount(() => {
       v-if="badge"
       :to="entityHref(badge.type, badge.id)"
       target="_blank"
-      class="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 px-1.5 py-0.5 text-xs font-mono rounded border"
-      :class="ENTITY_COLORS[safeType(badge.type)]"
+      class="btn btn-compact font-mono shrink-0"
       :title="`${badge.type}: ${badge.id} (click to open)`"
     >
-      <span>{{ ENTITY_ICONS[safeType(badge.type)] }}</span>
+      <UiEntityTypeIcon :type="badge.type" />
       <span>{{ badge.id.split('::').pop() }}</span>
     </NuxtLink>
-    <div
-      v-if="showPicker"
-      class="absolute z-50 mt-1 w-full max-w-md bg-neutral-900 border border-emerald-700 rounded shadow-lg max-h-72 overflow-auto"
-    >
-      <div class="px-2 py-1 text-xs text-neutral-500 border-b border-neutral-800 flex items-center gap-2">
+    <div v-if="showPicker" class="menu absolute z-50 mt-1 w-full max-w-md max-h-72 overflow-auto">
+      <div class="px-2 py-1 text-dim border-b border-shadow">
         <template v-if="pickerResults.length">{{ pickerResults.length }} result(s) for [[{{ pickerType }}:{{ pickerQuery || '…' }}]]</template>
         <template v-else-if="fetching">searching…</template>
         <template v-else-if="pickerType">no {{ pickerType }}s match '{{ pickerQuery }}' — try a shorter query</template>
@@ -208,24 +200,23 @@ onBeforeUnmount(() => {
       <button
         v-for="(r, i) in pickerResults"
         :key="`${r.type}-${r.id}`"
-        class="w-full text-left px-2 py-1 text-sm hover:bg-neutral-800 flex items-center gap-2"
-        :class="i === pickerIndex ? 'bg-neutral-800' : ''"
+        class="menu-item w-full"
+        :class="i === pickerIndex ? 'is-active' : ''"
         @mousedown.prevent="selectResult(r)"
         @mouseenter="pickerIndex = i"
       >
-        <span class="text-xs font-mono px-1 rounded border" :class="ENTITY_COLORS[safeType(r.type)]">{{ ENTITY_ICONS[safeType(r.type)] }} {{ r.type }}</span>
-        <span class="font-mono text-neutral-200">{{ r.name }}</span>
+        <UiEntityTypeIcon :type="r.type" />
+        <span>{{ r.name }}</span>
       </button>
-      <div v-if="!pickerType && !pickerResults.length && !fetching" class="px-2 py-3 text-sm text-neutral-500">
+      <div v-if="!pickerType && !pickerResults.length && !fetching" class="px-2 py-2 text-dim">
         <div class="mb-2">Pick one:</div>
         <div class="flex flex-wrap gap-1">
           <button
             v-for="t in knownEntityTypes"
             :key="t"
-            class="px-2 py-0.5 text-xs font-mono rounded border hover:bg-neutral-800"
-            :class="ENTITY_COLORS[t]"
+            class="btn-compact font-mono"
             @mousedown.prevent="insertTypePrefix(t)"
-          >{{ ENTITY_ICONS[t] }} {{ t }}</button>
+          >{{ t }}</button>
         </div>
       </div>
     </div>

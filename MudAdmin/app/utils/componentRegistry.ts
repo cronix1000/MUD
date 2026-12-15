@@ -38,6 +38,7 @@ export interface ComponentSpec {
   appliesWhen?: (row: Record<string, unknown>) => boolean
   fields?: ComponentFieldSpec[]
   itemValues?: string[]
+  itemRefType?: string
   itemMaxLen?: number
   default?: string[]
   help?: string
@@ -153,11 +154,11 @@ const ITEM_COMPONENTS: ComponentSpec[] = [
   },
   {
     key: 'passive_skills',
-    label: 'Passive skills',
+    label: 'Skills',
     shape: 'array<string>',
     default: [],
-    itemMaxLen: 80,
-    help: 'Mirrors ItemFactory.cpp:98-104 — skill templates granted passively while held.',
+    itemRefType: 'skill',
+    help: 'Skill template ids granted while held — equipping registers them as typed commands (InventorySystem.cpp:66-78). Wire key stays passive_skills to match ItemFactory.cpp:113-115.',
   },
   {
     key: 'meta',

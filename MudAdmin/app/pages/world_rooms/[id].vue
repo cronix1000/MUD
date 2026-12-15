@@ -6,5 +6,5 @@ await navigateTo(`/entities/room/${id.value}`, { replace: true })
 </script>
 
 <template>
-  <div class="text-neutral-400">Room editor moved to <NuxtLink :to="`/entities/room/${id}`" class="text-sky-400 hover:underline">/entities/room/{{ id }}</NuxtLink></div>
+  <div class="">Room editor moved to <NuxtLink :to="`/entities/room/${id}`" class="text-link hover:underline">/entities/room/{{ id }}</NuxtLink></div>
 </template>

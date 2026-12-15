@@ -38,6 +38,15 @@ const debugDumpBytes = (label: string, data: string): void => {
   console.debug(`[terminal] ${label} bytes=[${codes.join(' ')}${tail}] text=${JSON.stringify(data.slice(0, 80))}`)
 }
 
+const renderIncoming = (data: string): void => {
+  if (!terminal) return
+  terminal.write('\r\x1b[0K')
+  terminal.write(data)
+  if (inputBuffer.length > 0) {
+    terminal.write(inputBuffer)
+  }
+}
+
 onMounted(() => {
   if (!container.value) return
 
@@ -57,12 +66,12 @@ onMounted(() => {
   unsubscribe = socket.onEnvelope((env) => {
     if (env.channel === 'text') {
       debugDumpBytes('text', env.data)
-      terminal?.write(env.data)
+      renderIncoming(env.data)
       return
     }
     if (env.channel === 'gmcp') {
       useGMCPStore().update(env.module, env.data)
-      if (env.text) terminal?.write(env.text)
+      if (env.text) renderIncoming(env.text)
       return
     }
     if (env.channel === 'negotiate') {
@@ -113,10 +122,4 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="container" class="h-full w-full" @mousedown="focusTerminal" />
-  <Character>
-        <div class="text-center font-semibold text-blue-600">
-          Editable Card 1
-          <p class="text-xs text-gray-500 font-normal">Snaps to a 20px grid</p>
-        </div>
-  </Character>
 </template>

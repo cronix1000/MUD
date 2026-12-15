@@ -13,7 +13,6 @@ from mud_gateway.telnet import (
     EventKind,
     build_gmcp_subneg,
     build_negotiation,
-    escape_text,
     parse_gmcp_payload,
 )
 
@@ -87,11 +86,6 @@ def test_orphan_iac_se_dropped():
     events = dec.feed(bytes([IAC, SE]) + b"hi")
     assert all(ev.kind is EventKind.TEXT_BYTE for ev in events)
     assert b"".join(ev.data for ev in events) == b"hi"
-
-
-def test_escape_text_doubles_0xff():
-    assert escape_text(b"hello\xffworld") == b"hello\xff\xffworld"
-    assert escape_text(b"no special bytes") == b"no special bytes"
 
 
 def test_build_negotiation():

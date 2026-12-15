@@ -32,6 +32,10 @@ from .telnet import (
 LOG = logging.getLogger("mud_gateway.session")
 
 
+class BrowserInputError(ValueError):
+    """A browser envelope that is valid JSON but cannot be translated to server bytes."""
+
+
 class GMCPSession:
     """Stateful translator for one WebSocket <-> TCP connection pair."""
 
@@ -140,13 +144,17 @@ class GMCPSession:
         return envelopes
 
     def feed_from_browser(self, envelope: dict) -> bytes:
-        """Convert one browser JSON envelope into bytes for the server."""
+        """Convert one browser JSON envelope into bytes for the server.
+
+        Raises BrowserInputError when the envelope cannot be translated; the
+        bridge turns that into an error envelope back to the browser.
+        """
         channel = envelope.get("channel")
 
         if channel == "text":
             data = envelope.get("data", "")
             if not isinstance(data, str):
-                return b""
+                raise BrowserInputError("text channel requires a string data field")
             LOG.debug("[%s] -> server text: %r", self._conn_id, data[:80])
             return data.encode("utf-8")
 
@@ -154,19 +162,16 @@ class GMCPSession:
             module = envelope.get("module", "")
             data = envelope.get("data", None)
             if not isinstance(module, str) or not module:
-                LOG.warning("[%s] -> server GMCP: missing module", self._conn_id)
-                return b""
+                raise BrowserInputError("gmcp channel requires a non-empty string module")
             try:
                 payload = json.dumps(data, separators=(",", ":"))
             except (TypeError, ValueError) as exc:
-                LOG.warning(
-                    "[%s] -> server GMCP: bad data for module=%s: %s", self._conn_id, module, exc
-                )
-                return b""
+                raise BrowserInputError(
+                    f"gmcp data for module={module} is not JSON-serializable: {exc}"
+                ) from exc
             LOG.info(
                 "[%s] -> server GMCP: module=%s payload=%s", self._conn_id, module, payload[:120]
             )
             return build_gmcp_subneg(module, payload)
 
-        LOG.warning("[%s] -> server: unknown channel=%r", self._conn_id, channel)
-        return b""
+        raise BrowserInputError(f"unknown channel={channel!r}")

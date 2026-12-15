@@ -4,5 +4,5 @@ await navigateTo('/entities/mob', { replace: true })
 </script>
 
 <template>
-  <div class="text-neutral-400">Mobs moved to <NuxtLink to="/entities/mob" class="text-sky-400 hover:underline">/entities/mob</NuxtLink></div>
+  <div class="">Mobs moved to <NuxtLink to="/entities/mob" class="text-link hover:underline">/entities/mob</NuxtLink></div>
 </template>

@@ -6,5 +6,5 @@ await navigateTo(`/entities/recipe/${encodeURIComponent(recipeId)}`, { replace: 
 </script>
 
 <template>
-  <div class="text-neutral-400">Recipe moved to <NuxtLink :to="`/entities/recipe/${encodeURIComponent(recipeId)}`" class="text-sky-400 hover:underline">/entities/recipe/{{ recipeId }}</NuxtLink></div>
+  <div class="">Recipe moved to <NuxtLink :to="`/entities/recipe/${encodeURIComponent(recipeId)}`" class="text-link hover:underline">/entities/recipe/{{ recipeId }}</NuxtLink></div>
 </template>

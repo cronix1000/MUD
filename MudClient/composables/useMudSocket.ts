@@ -9,15 +9,12 @@ export type MudEnvelope =
   | { channel: 'error'; message: string }
 
 type EnvelopeCallback = (env: MudEnvelope) => void
-type RawCallback = (raw: string) => void
 
 export interface MudSocket {
   status: Ref<MudSocketStatus>
   send: (data: string) => void
   sendGMCP: (module: string, data: unknown) => void
   onEnvelope: (cb: EnvelopeCallback) => () => void
-  onRaw: (cb: RawCallback) => () => void
-  onMessage: (cb: RawCallback) => () => void
   close: () => void
 }
 
@@ -64,7 +61,6 @@ export function useMudSocket(): MudSocket {
 
   const status = ref<MudSocketStatus>('connecting')
   const envelopeCallbacks = new Set<EnvelopeCallback>()
-  const rawCallbacks = new Set<RawCallback>()
   let socket: WebSocket | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let reconnectAttempt = 0
@@ -108,7 +104,6 @@ export function useMudSocket(): MudSocket {
     socket.addEventListener('message', (event: MessageEvent) => {
       const data = typeof event.data === 'string' ? event.data : ''
       if (!data) return
-      rawCallbacks.forEach((cb) => cb(data))
       const env = parseEnvelope(data)
       if (env) {
         if (env.channel === 'gmcp') {
@@ -156,14 +151,6 @@ export function useMudSocket(): MudSocket {
     onEnvelope: (callback: EnvelopeCallback) => {
       envelopeCallbacks.add(callback)
       return () => envelopeCallbacks.delete(callback)
-    },
-    onRaw: (callback: RawCallback) => {
-      rawCallbacks.add(callback)
-      return () => rawCallbacks.delete(callback)
-    },
-    onMessage: (callback: RawCallback) => {
-      rawCallbacks.add(callback)
-      return () => rawCallbacks.delete(callback)
     },
     close: () => {
       manuallyClosed = true

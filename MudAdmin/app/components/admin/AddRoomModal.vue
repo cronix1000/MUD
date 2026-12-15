@@ -14,6 +14,8 @@ interface RegionRow {
   name: string | null
 }
 
+const toast = useToast()
+
 const open = ref(true)
 
 const regionsData = ref<RegionRow[]>([])
@@ -48,6 +50,12 @@ const selectedRegionName = computed<string | null>(() => {
 })
 
 const showDropdown = computed(() => !props.regionId)
+
+const dialogTitle = computed(() =>
+  showDropdown.value
+    ? 'Add room'
+    : `Add room to ${props.regionId}${props.regionName ? ' — ' + props.regionName : ''}`,
+)
 
 const name = ref('')
 const description = ref('')
@@ -125,6 +133,7 @@ async function submit() {
     } else {
       error.value = err.data?.statusMessage ?? err.statusMessage ?? err.message ?? 'Create failed'
     }
+    toast.error(error.value)
   } finally {
     creating.value = false
   }
@@ -150,110 +159,87 @@ function createAnother() {
 </script>
 
 <template>
-  <div v-if="open" class="fixed inset-0 z-40 bg-black/60 flex items-start justify-center p-6 overflow-auto" @click.self="close">
-    <div class="bg-neutral-900 border border-neutral-700 rounded-lg w-full max-w-2xl shadow-xl">
-      <div class="flex items-center justify-between px-4 py-3 border-b border-neutral-800">
-        <h3 class="text-base font-semibold">
-          <template v-if="!showDropdown">
-            Add room to
-            <span class="font-mono text-sky-300">{{ props.regionId }}</span>
-            <span v-if="props.regionName" class="text-neutral-400 font-normal">— {{ props.regionName }}</span>
-          </template>
-          <template v-else>Add room</template>
-        </h3>
-        <button class="text-neutral-400 hover:text-white" aria-label="Close" @click="close">×</button>
-      </div>
+  <UiDialog v-if="open" :title="dialogTitle" width="640px" icon="map" @close="close">
+    <div class="dialog-body flex-col max-h-[60vh] overflow-y-auto">
+      <p v-if="error" class="notice notice-error">{{ error }}</p>
 
-      <div class="p-4 space-y-3">
-        <div v-if="error" class="bg-red-900/40 border border-red-700 rounded px-3 py-2 text-sm text-red-200">{{ error }}</div>
+      <template v-if="assignedRoomId !== null">
+        <p class="notice notice-ok">
+          Created room #{{ assignedRoomId }}{{ name ? ' — ' + name : '' }}{{ selectedRegionName ? ' — ' + selectedRegionName : '' }}
+        </p>
+        <div class="flex items-center gap-3">
+          <NuxtLink v-if="assignedRoomKey" :to="`/world_rooms/${assignedRoomKey}`" class="text-link">Open in editor</NuxtLink>
+          <button type="button" class="btn-link" @click="createAnother">Add another</button>
+        </div>
+      </template>
 
-        <div v-if="assignedRoomId !== null" class="bg-emerald-900/30 border border-emerald-700 rounded px-3 py-3 text-sm text-emerald-200 space-y-2">
-          <div>
-            Created room
-            <span class="font-mono text-emerald-300">#{{ assignedRoomId }}</span>
-            <span v-if="name" class="text-emerald-400">— {{ name }}</span>
-            <span v-if="selectedRegionName" class="text-emerald-400"> — {{ selectedRegionName }}</span>
-          </div>
-          <div class="flex items-center gap-3 text-xs">
-            <NuxtLink
-              v-if="assignedRoomKey"
-              :to="`/world_rooms/${assignedRoomKey}`"
-              class="text-sky-400 hover:underline"
-            >Open in editor ↗</NuxtLink>
-            <button class="text-sky-400 hover:underline" @click="createAnother">+ add another</button>
-          </div>
+      <template v-else>
+        <label v-if="showDropdown" class="block">
+          <span class="block mb-1">Region <span class="text-error">*</span></span>
+          <select v-model="selectedRegionId" class="w-full">
+            <option v-if="!regionsLoaded" value="">(loading…)</option>
+            <option v-else-if="!regionsData.length" value="">— no regions yet —</option>
+            <option v-for="r in regionsData" :key="r.id" :value="r.id">
+              {{ r.id }}{{ r.name ? ' — ' + r.name : '' }}
+            </option>
+          </select>
+        </label>
+
+        <label class="block">
+          <span class="block mb-1">Name <span class="text-error">*</span></span>
+          <input v-model="name" class="w-full" />
+        </label>
+
+        <p class="text-dim">
+          Room Id will be assigned automatically (next free id for this region from
+          <span class="font-mono">world.entities</span>).
+        </p>
+
+        <label class="block">
+          <span class="block mb-1">Description</span>
+          <textarea v-model="description" rows="2" class="w-full"></textarea>
+        </label>
+
+        <div class="grid grid-cols-3 gap-3">
+          <label class="block">
+            <span class="block mb-1">Terrain</span>
+            <input v-model="terrain" placeholder="e.g. grass" class="w-full" />
+          </label>
+          <label class="block">
+            <span class="block mb-1">Width</span>
+            <input v-model.number="width" type="number" min="1" max="200" class="w-full" />
+          </label>
+          <label class="block">
+            <span class="block mb-1">Height</span>
+            <input v-model.number="height" type="number" min="1" max="200" class="w-full" />
+          </label>
         </div>
 
-        <template v-else>
-          <label v-if="showDropdown" class="block text-sm">
-            <span class="block text-neutral-400 mb-1">region</span>
-            <select v-model="selectedRegionId" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1">
-              <option v-if="!regionsLoaded" value="">(loading…)</option>
-              <option v-else-if="!regionsData.length" value="">— no regions yet —</option>
-              <option v-for="r in regionsData" :key="r.id" :value="r.id">
-                {{ r.id }}{{ r.name ? ' — ' + r.name : '' }}
-              </option>
-            </select>
-          </label>
-
-          <label class="block text-sm">
-            <span class="block text-neutral-400 mb-1">name</span>
-            <input v-model="name" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1" />
-          </label>
-
-          <div class="bg-neutral-950 border border-neutral-800 rounded px-3 py-2 text-xs text-neutral-400">
-            room_id will be assigned automatically (next free id for this region from
-            <span class="font-mono text-neutral-300">world.entities</span>).
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span class="block">Layout JSON (array of <span class="font-mono">{{ width }}</span> char rows, {{ height }} rows)</span>
+            <button type="button" class="btn-link" @click="fillSampleLayout">Fill blank</button>
           </div>
-
-          <label class="block text-sm">
-            <span class="block text-neutral-400 mb-1">description</span>
-            <textarea v-model="description" rows="2" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm" />
-          </label>
-
-          <div class="grid grid-cols-3 gap-3">
-            <label class="block text-sm">
-              <span class="block text-neutral-400 mb-1">terrain</span>
-              <input v-model="terrain" placeholder="e.g. grass" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1" />
-            </label>
-            <label class="block text-sm">
-              <span class="block text-neutral-400 mb-1">width</span>
-              <input v-model.number="width" type="number" min="1" max="200" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1" />
-            </label>
-            <label class="block text-sm">
-              <span class="block text-neutral-400 mb-1">height</span>
-              <input v-model.number="height" type="number" min="1" max="200" class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1" />
-            </label>
-          </div>
-
-          <div>
-            <div class="flex items-center justify-between mb-1">
-              <span class="block text-neutral-400 text-sm">layout_json (array of <code>{{ width }}</code> char rows, {{ height }} rows)</span>
-              <button class="text-xs text-sky-400 hover:underline" @click="fillSampleLayout">fill blank</button>
-            </div>
-            <textarea
-              v-model="layoutJson"
-              rows="6"
-              class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-xs"
-              spellcheck="false"
-            />
-          </div>
-        </template>
-      </div>
-
-      <div class="flex items-center justify-end gap-2 px-4 py-3 border-t border-neutral-800">
-        <button class="px-3 py-1.5 rounded bg-neutral-700 hover:bg-neutral-600 text-sm" @click="close">
-          {{ assignedRoomId !== null ? 'Done' : 'Cancel' }}
-        </button>
-        <button
-          v-if="assignedRoomId === null"
-          class="px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-sm disabled:opacity-50"
-          :disabled="creating || !name.trim() || !selectedRegionId"
-          @click="submit"
-        >
-          {{ creating ? 'Creating…' : 'Create room' }}
-        </button>
-      </div>
+          <textarea
+            v-model="layoutJson"
+            rows="6"
+            class="w-full font-mono"
+            spellcheck="false"
+          ></textarea>
+        </div>
+      </template>
     </div>
-  </div>
+
+    <div class="dialog-actions">
+      <UiButton @click="close">{{ assignedRoomId !== null ? 'Done' : 'Cancel' }}</UiButton>
+      <UiButton
+        v-if="assignedRoomId === null"
+        variant="primary"
+        :disabled="creating || !name.trim() || !selectedRegionId"
+        @click="submit"
+      >
+        {{ creating ? 'Creating…' : 'Create room' }}
+      </UiButton>
+    </div>
+  </UiDialog>
 </template>

@@ -11,6 +11,7 @@ import {
   getComponentSpec,
 } from '~/utils/componentRegistry'
 import AdminMetaEditor from './MetaEditor.vue'
+import EntityRefField from './EntityRefField.vue'
 
 const props = defineProps<{
   archetype: ComponentArchetype
@@ -146,7 +147,7 @@ function applyPreset(componentKey: string, preset: ComponentPreset) {
     emitChange()
     return
   }
-  if (spec.shape === 'array<string') {
+  if (spec.shape === 'array<string>') {
     const arr = Array.isArray(preset.values.value) ? preset.values.value as unknown[] : []
     state[componentKey] = arr.slice()
     emitChange()
@@ -313,31 +314,31 @@ defineExpose({ markClean: () => { dirty.value = false } })
     <div
       v-for="spec in visibleComponents"
       :key="spec.key"
-      class="bg-neutral-900 border border-neutral-800 rounded p-3"
+      class="p-3 panel"
     >
       <div class="flex items-center justify-between mb-2">
         <div class="flex items-center gap-2">
-          <h4 class="text-sm font-semibold">{{ spec.label }}</h4>
-          <span class="text-xs text-neutral-500 font-mono">{{ spec.key }}</span>
+          <h4 class="font-bold">{{ spec.label }}</h4>
+          <span class="text-dim font-mono">{{ spec.key }}</span>
         </div>
         <div class="flex items-center gap-2">
           <details v-if="presetsAvailable(spec.key).length" class="relative">
-            <summary class="text-xs px-2 py-1 border border-neutral-700 rounded cursor-pointer list-none">
+            <summary class="cursor-pointer list-none btn">
               Apply preset ▾
             </summary>
-            <div class="absolute right-0 mt-1 z-50 bg-neutral-950 border border-emerald-700 rounded shadow-lg min-w-[180px]">
+            <div class="absolute right-0 mt-1 z-50 min-w-[180px]">
               <button
                 v-for="p in presetsAvailable(spec.key)"
                 :key="p.id"
                 type="button"
-                class="w-full text-left px-3 py-1.5 text-sm hover:bg-neutral-800"
+                class="w-full text-left menu-item"
                 @click="applyPreset(spec.key, p)"
               >{{ p.label }}</button>
             </div>
           </details>
           <button
             type="button"
-            class="text-xs text-red-400 hover:text-red-300 px-2 py-1"
+            class="text-error btn-link btn-danger"
             @click="removeComponent(spec.key)"
           >remove</button>
         </div>
@@ -350,16 +351,23 @@ defineExpose({ markClean: () => { dirty.value = false } })
         @update:model-value="(v) => setComponentValue('meta', v)"
       />
 
-      <div v-else-if="spec.shape === 'array<string'" class="space-y-1">
+      <div v-else-if="spec.shape === 'array<string>'" class="space-y-1">
         <div
           v-for="(_, idx) in readArrayForRender(spec.key)"
           :key="`${spec.key}-${idx}`"
           class="flex items-center gap-1"
         >
+          <EntityRefField
+            v-if="spec.itemRefType"
+            :model-value="asString(readArray(spec.key)[idx] ?? '')"
+            :ref-type="spec.itemRefType"
+            class="flex-1"
+            @update:model-value="(v) => setArrayItem(spec.key, idx, v)"
+          />
           <select
-            v-if="spec.itemValues && spec.itemValues.length"
+            v-else-if="spec.itemValues && spec.itemValues.length"
             :value="asString(readArray(spec.key)[idx] ?? '')"
-            class="bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm flex-1"
+            class="flex-1"
             @change="(e) => setArrayItem(spec.key, idx, (e.target as HTMLSelectElement).value)"
           >
             <option value="">— pick —</option>
@@ -370,40 +378,40 @@ defineExpose({ markClean: () => { dirty.value = false } })
             type="text"
             :maxlength="spec.itemMaxLen"
             :value="asString(readArray(spec.key)[idx] ?? '')"
-            class="bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm flex-1"
+            class="flex-1"
             @input="(e) => setArrayItem(spec.key, idx, (e.target as HTMLInputElement).value)"
           >
           <button
             type="button"
-            class="px-2 py-1 text-xs text-red-400 hover:text-red-300"
+            class="text-error btn-link btn-danger"
             @click="onRemoveArrayItem(spec.key, idx)"
           >×</button>
         </div>
         <button
           type="button"
-          class="px-2 py-1 text-xs border border-neutral-700 rounded hover:bg-neutral-800"
+          class=""
           @click="addArrayItem(spec.key)"
         >+ add element</button>
       </div>
 
       <div v-else-if="spec.key === 'overrides'" class="space-y-2">
-        <p class="text-xs text-neutral-500">
+        <p class="text-dim">
           Per-action override messages. Multiple messages per action are pooled and picked deterministically per entity + tick (InteractionMessage.cpp:7). Tokens: <code>{name}</code>, <code>{slot}</code>, <code>{charges}</code>, <code>{wielder}</code>, <code>{level}</code>.
         </p>
-        <div v-if="overridesActions(spec.key).length === 0" class="text-xs text-neutral-500 italic">
+        <div v-if="overridesActions(spec.key).length === 0" class="text-dim italic">
           No actions yet — add one below.
         </div>
         <div
           v-for="(action, aIdx) in overridesActions(spec.key)"
           :key="`${spec.key}-${action}`"
-          class="bg-neutral-950 border border-neutral-800 rounded p-2 space-y-2"
+          class="p-2 space-y-2"
         >
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
-              <span class="font-mono text-sm px-2 py-0.5 rounded bg-emerald-900/40 border border-emerald-700/50 text-emerald-300">{{ action }}</span>
-              <span class="text-xs text-neutral-500">{{ readOverridesAction(spec.key, action).length }} message(s)</span>
+              <span class="font-mono text-navy btn">{{ action }}</span>
+              <span class="text-dim">{{ readOverridesAction(spec.key, action).length }} message(s)</span>
             </div>
-            <button type="button" class="text-xs text-red-400 hover:text-red-300" @click="removeOverridesAction(spec.key, aIdx)">× action</button>
+            <button type="button" class="text-error btn-link btn-danger" @click="removeOverridesAction(spec.key, aIdx)">× action</button>
           </div>
           <div class="space-y-1">
             <div
@@ -414,28 +422,28 @@ defineExpose({ markClean: () => { dirty.value = false } })
               <textarea
                 :value="asString(readOverridesAction(spec.key, action)[mIdx] ?? '')"
                 rows="2"
-                class="flex-1 bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-sm font-mono"
+                class="flex-1 font-mono"
                 :placeholder="overridesPlaceholder(action)"
                 @input="(e) => setOverridesMessage(spec.key, action, mIdx, (e.target as HTMLTextAreaElement).value)"
               />
               <button
                 type="button"
-                class="px-2 py-1 text-xs text-red-400 hover:text-red-300"
+                class="text-error btn-link btn-danger"
                 @click="removeOverridesMessage(spec.key, action, mIdx)"
               >×</button>
             </div>
             <button
               type="button"
-              class="px-2 py-1 text-xs border border-neutral-700 rounded hover:bg-neutral-800"
+              class=""
               @click="addOverridesMessage(spec.key, action)"
             >+ add message</button>
           </div>
         </div>
         <div class="flex items-center gap-2 flex-wrap pt-1">
-          <span class="text-xs text-neutral-500">+ Add action:</span>
+          <span class="text-dim">+ Add action:</span>
           <select
             :value="newOverridesAction"
-            class="bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs"
+            class=""
             @change="(e) => newOverridesAction = (e.target as HTMLSelectElement).value"
           >
             <option value="">— pick —</option>
@@ -451,11 +459,11 @@ defineExpose({ markClean: () => { dirty.value = false } })
             type="text"
             maxlength="40"
             placeholder="custom action (free-form)"
-            class="bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs font-mono"
+            class="font-mono"
           />
           <button
             type="button"
-            class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 rounded"
+            class=""
             @click="addOverridesAction(spec.key)"
           >add</button>
         </div>
@@ -464,9 +472,9 @@ defineExpose({ markClean: () => { dirty.value = false } })
       <div v-else-if="readScalarObject(spec.key)" class="grid grid-cols-2 gap-3">
         <template v-for="f in (spec.fields ?? [])" :key="f.key">
           <label class="flex flex-col gap-1">
-            <span class="text-xs text-neutral-400">
+            <span class="">
               {{ f.label ?? f.key }}
-              <span class="text-neutral-600 font-mono">({{ f.key }})</span>
+              <span class="text-dim font-mono">({{ f.key }})</span>
             </span>
 
             <input
@@ -476,20 +484,20 @@ defineExpose({ markClean: () => { dirty.value = false } })
               :max="f.max"
               :step="f.type === 'float' ? '0.01' : '1'"
               :value="asNumber(readScalarObject(spec.key)![f.key], 0)"
-              class="bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm"
+              class=""
               @input="(e) => setFieldInComponent(spec.key, f.key, Number((e.target as HTMLInputElement).value))"
             >
 
             <select
               v-else-if="f.type === 'enum'"
               :value="asString(readScalarObject(spec.key)![f.key])"
-              class="bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm"
+              class=""
               @change="(e) => setFieldInComponent(spec.key, f.key, (e.target as HTMLSelectElement).value)"
             >
               <option v-for="v in f.values" :key="v" :value="v">{{ v }}</option>
             </select>
 
-            <label v-else-if="f.type === 'bool'" class="inline-flex items-center gap-2 text-sm">
+            <label v-else-if="f.type === 'bool'" class="inline-flex items-center gap-2">
               <input
                 type="checkbox"
                 :checked="asBool(readScalarObject(spec.key)![f.key])"
@@ -503,37 +511,37 @@ defineExpose({ markClean: () => { dirty.value = false } })
               type="text"
               :maxlength="f.maxLen"
               :value="asString(readScalarObject(spec.key)![f.key])"
-              class="bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm"
+              class=""
               @input="(e) => setFieldInComponent(spec.key, f.key, (e.target as HTMLInputElement).value)"
             >
 
-            <p v-if="f.help" class="text-xs text-neutral-500">{{ f.help }}</p>
+            <p v-if="f.help" class="text-dim">{{ f.help }}</p>
           </label>
         </template>
       </div>
 
-      <p v-if="spec.help" class="mt-2 text-xs text-neutral-500">{{ spec.help }}</p>
+      <p v-if="spec.help" class="mt-2 text-dim">{{ spec.help }}</p>
     </div>
 
     <div v-if="addableComponents.length" class="flex items-center gap-2 flex-wrap">
-      <span class="text-xs text-neutral-500">+ Add component:</span>
+      <span class="text-dim">+ Add component:</span>
       <button
         v-for="c in addableComponents"
         :key="c.key"
         type="button"
-        class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 rounded font-mono"
+        class="font-mono"
         @click="addComponent(c)"
       >{{ c.label }}</button>
     </div>
 
-    <details v-if="unknownKeys.length" class="bg-neutral-900 border border-neutral-800 rounded p-3">
-      <summary class="text-xs text-neutral-400 cursor-pointer">
+    <details v-if="unknownKeys.length" class="p-3 panel">
+      <summary class="cursor-pointer">
         Unrecognized components ({{ unknownKeys.length }}) — preserved as-is on save
       </summary>
-      <div class="mt-2 space-y-2 text-xs font-mono">
+      <div class="mt-2 space-y-2 font-mono">
         <div v-for="k in unknownKeys" :key="`unk-${k}`">
-          <div class="text-neutral-500">{{ k }}:</div>
-          <pre class="bg-neutral-950 p-2 rounded overflow-auto max-h-32"><code>{{ JSON.stringify(state[k], null, 2) }}</code></pre>
+          <div class="text-dim">{{ k }}:</div>
+          <pre class="p-2 overflow-auto max-h-32"><code>{{ JSON.stringify(state[k], null, 2) }}</code></pre>
         </div>
       </div>
     </details>

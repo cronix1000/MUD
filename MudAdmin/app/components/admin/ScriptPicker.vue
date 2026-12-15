@@ -81,73 +81,73 @@ async function validateAll() {
   <div class="space-y-4">
     <div v-if="type === 'room'" class="grid grid-cols-3 gap-3">
       <div>
-        <label class="block text-sm text-neutral-400 mb-1">on_enter</label>
+        <label class="block mb-1">on_enter</label>
         <div class="flex gap-1">
           <input
             :value="modelValue.on_enter ?? ''"
             @input="update('on_enter', ($event.target as HTMLInputElement).value)"
-            class="flex-1 bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+            class="flex-1 font-mono"
             placeholder="room/room_one.lua"
           />
-          <button class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 rounded" @click="openBrowse('on_enter')">…</button>
+          <button class="" @click="openBrowse('on_enter')">…</button>
         </div>
       </div>
       <div>
-        <label class="block text-sm text-neutral-400 mb-1">on_exit</label>
+        <label class="block mb-1">on_exit</label>
         <div class="flex gap-1">
           <input
             :value="modelValue.on_exit ?? ''"
             @input="update('on_exit', ($event.target as HTMLInputElement).value)"
-            class="flex-1 bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+            class="flex-1 font-mono"
             placeholder="room/room_one.lua"
           />
-          <button class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 rounded" @click="openBrowse('on_exit')">…</button>
+          <button class="" @click="openBrowse('on_exit')">…</button>
         </div>
       </div>
       <div>
-        <label class="block text-sm text-neutral-400 mb-1">on_pulse</label>
+        <label class="block mb-1">on_pulse</label>
         <div class="flex gap-1">
           <input
             :value="modelValue.on_pulse ?? ''"
             @input="update('on_pulse', ($event.target as HTMLInputElement).value)"
-            class="flex-1 bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+            class="flex-1 font-mono"
             placeholder="room/room_one.lua"
           />
-          <button class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 rounded" @click="openBrowse('on_pulse')">…</button>
+          <button class="" @click="openBrowse('on_pulse')">…</button>
         </div>
       </div>
     </div>
     <div v-else>
-      <label class="block text-sm text-neutral-400 mb-1">script_ref</label>
+      <label class="block mb-1">script_ref</label>
       <div class="flex gap-1">
         <input
           :value="modelValue.script_ref ?? ''"
           @input="update('script_ref', ($event.target as HTMLInputElement).value)"
-          class="flex-1 bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+          class="flex-1 font-mono"
           placeholder="mobs/goblin_grunt.lua"
         />
-        <button class="px-2 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 rounded" @click="openBrowse('script_ref')">…</button>
+        <button class="" @click="openBrowse('script_ref')">…</button>
       </div>
     </div>
 
-    <div v-if="referenced.length" class="bg-neutral-900 border border-neutral-800 rounded p-3">
+    <div v-if="referenced.length" class="p-3 panel">
       <div class="flex items-center justify-between mb-2">
-        <h4 class="text-sm font-medium">Referenced scripts</h4>
-        <button class="px-2 py-1 text-xs bg-emerald-700 hover:bg-emerald-600 rounded disabled:opacity-50" :disabled="validating" @click="validateAll">
+        <h4 class="">Referenced scripts</h4>
+        <button class="btn-primary" :disabled="validating" @click="validateAll">
           {{ validating ? 'Checking…' : 'Validate syntax' }}
         </button>
       </div>
-      <ul class="text-sm font-mono space-y-1">
+      <ul class="font-mono space-y-1">
         <li v-for="r in referenced" :key="r" class="flex items-center gap-2">
-          <span class="text-neutral-300">{{ r }}</span>
-          <a :href="vscodeUrl(r)" target="_blank" class="text-sky-400 hover:underline text-xs">open in VSCode</a>
+          <span class="">{{ r }}</span>
+          <a :href="vscodeUrl(r)" target="_blank" class="text-link hover:underline">open in VSCode</a>
         </li>
       </ul>
       <div v-if="validateResults" class="mt-3 space-y-1">
-        <div v-for="v in validateResults" :key="v.path" class="text-sm font-mono">
-          <span :class="v.ok ? 'text-emerald-400' : 'text-red-400'">[{{ v.ok ? 'OK' : 'ERR' }}]</span>
+        <div v-for="v in validateResults" :key="v.path" class="font-mono">
+          <span :class="v.ok ? 'text-navy' : 'text-error'">[{{ v.ok ? 'OK' : 'ERR' }}]</span>
           {{ v.path }}
-          <span v-if="v.error" class="text-neutral-400">— {{ v.error }}</span>
+          <span v-if="v.error" class="">— {{ v.error }}</span>
         </div>
       </div>
     </div>

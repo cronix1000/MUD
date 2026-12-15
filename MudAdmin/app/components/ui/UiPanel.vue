@@ -1,28 +1,29 @@
 <script setup lang="ts">
-const props = defineProps<{
+withDefaults(defineProps<{
   title?: string
   collapsible?: boolean
-}>()
+}>(), {
+  collapsible: false,
+})
 
 const open = ref(true)
 </script>
 
 <template>
-  <section class="bg-neutral-900 border border-neutral-800 rounded">
-    <header
-      v-if="title || $slots.actions"
-      class="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-neutral-800"
-      :class="collapsible ? 'cursor-pointer select-none' : ''"
-      @click="collapsible && (open = !open)"
-    >
-      <h3 class="text-xs uppercase tracking-wide text-neutral-400 font-semibold">{{ title }}</h3>
-      <div class="flex items-center gap-2" @click.stop>
-        <slot name="actions" />
-        <span v-if="collapsible" class="text-neutral-500 text-xs">{{ open ? '▾' : '▸' }}</span>
+  <fieldset class="mb-2">
+    <legend v-if="title && collapsible">
+      <button type="button" class="btn-flat flex items-center" @click="open = !open">
+        <span class="tree-box" :class="{ 'is-open': open }" />{{ title }}
+      </button>
+    </legend>
+    <legend v-else-if="title">{{ title }}</legend>
+    <div v-show="open" class="flex items-start gap-2">
+      <div class="flex-1 min-w-0">
+        <slot />
       </div>
-    </header>
-    <div v-show="open" class="p-4">
-      <slot />
+      <div v-if="$slots.actions" class="shrink-0">
+        <slot name="actions" />
+      </div>
     </div>
-  </section>
+  </fieldset>
 </template>

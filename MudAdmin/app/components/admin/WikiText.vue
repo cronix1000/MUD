@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { parseWiki, entityHref, ENTITY_COLORS, ENTITY_ICONS } from '~/utils/wikiParser'
+import { parseWiki, entityHref, knownTypes } from '~/utils/wikiParser'
 import type { EntityType } from '~/utils/wikiParser'
 
 const props = withDefaults(defineProps<{
@@ -182,33 +182,25 @@ function entityDisplayName(type: EntityType, id: string): string {
   return map[type] ?? id
 }
 
-const knownTypes: EntityType[] = ['room', 'npc', 'mob', 'item', 'quest', 'region', 'skill', 'recipe', 'interactable', 'zone']
-
-function safeType(t: string): EntityType {
-  return knownTypes.includes(t as EntityType) ? (t as EntityType) : 'item'
-}
 </script>
 
 <template>
   <div>
-    <div v-if="showLabel" class="text-xs text-neutral-400 mb-1">description</div>
+    <div v-if="showLabel" class="mb-1">description</div>
     <div class="relative">
       <textarea
         ref="textareaRef"
         :value="text"
         :rows="rows"
         :placeholder="placeholder"
-        class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-sm"
+        class="w-full font-mono"
         @input="onInput"
         @keydown="onKey"
         @keyup="detectTrigger"
         @click="detectTrigger"
       />
-      <div
-        v-if="showPicker"
-        class="absolute z-50 mt-1 w-full max-w-md bg-neutral-900 border border-emerald-700 rounded shadow-lg max-h-64 overflow-auto"
-      >
-        <div class="px-2 py-1 text-xs text-neutral-500 border-b border-neutral-800 flex items-center gap-2">
+      <div v-if="showPicker" class="menu absolute z-50 mt-1 w-full max-w-md max-h-64 overflow-auto">
+        <div class="px-2 py-1 text-dim border-b border-shadow">
           <template v-if="pickerResults.length">{{ pickerResults.length }} result(s) for [[{{ pickerType }}:{{ pickerQuery || '…' }}]]</template>
           <template v-else-if="fetching">searching…</template>
           <template v-else-if="pickerType">no {{ pickerType }}s match '{{ pickerQuery }}' — try a shorter query</template>
@@ -217,47 +209,42 @@ function safeType(t: string): EntityType {
         <button
           v-for="(r, i) in pickerResults"
           :key="`${r.type}-${r.id}`"
-          class="w-full text-left px-2 py-1 text-sm hover:bg-neutral-800 flex items-center gap-2"
-          :class="i === pickerIndex ? 'bg-neutral-800' : ''"
+          class="menu-item w-full"
+          :class="i === pickerIndex ? 'is-active' : ''"
           @mousedown.prevent="selectResult(r)"
           @mouseenter="pickerIndex = i"
         >
-          <span
-            class="text-xs font-mono px-1 rounded border"
-            :class="ENTITY_COLORS[safeType(r.type)]"
-          >{{ ENTITY_ICONS[safeType(r.type)] }} {{ r.type }}</span>
-          <span class="font-mono text-neutral-200">{{ r.name }}</span>
+          <UiEntityTypeIcon :type="r.type" />
+          <span>{{ r.name }}</span>
         </button>
-        <div v-if="!pickerType && !pickerResults.length && !fetching" class="px-2 py-3 text-sm text-neutral-500">
+        <div v-if="!pickerType && !pickerResults.length && !fetching" class="px-2 py-2 text-dim">
           <div class="mb-2">Pick one:</div>
           <div class="flex flex-wrap gap-1">
             <button
               v-for="t in knownTypes"
               :key="t"
-              class="px-2 py-0.5 text-xs font-mono rounded border hover:bg-neutral-800"
-              :class="ENTITY_COLORS[t]"
+              class="btn-compact font-mono"
               @mousedown.prevent="insertTypePrefix(t)"
-            >{{ ENTITY_ICONS[t] }} {{ t }}</button>
+            >{{ t }}</button>
           </div>
         </div>
       </div>
     </div>
-    <div v-if="showPreview && text" class="mt-2 text-sm leading-relaxed">
+    <div v-if="showPreview && text" class="mt-2 leading-relaxed">
       <template v-for="(tok, i) in tokens" :key="i">
         <NuxtLink
           v-if="tok.type === 'link' && tok.entityType && tok.entityId"
           :to="entityHref(tok.entityType, tok.entityId)"
-          class="inline-flex items-center gap-1 px-1.5 py-0.5 text-xs font-mono rounded border mx-0.5"
-          :class="ENTITY_COLORS[safeType(tok.entityType)]"
+          class="inline-flex items-center gap-1 font-mono mx-0.5 btn-link"
           :title="`${tok.entityType}: ${tok.entityId}`"
         >
-          <span>{{ ENTITY_ICONS[safeType(tok.entityType)] }}</span>
-          <span>{{ safeType(tok.entityType) }}: {{ entityDisplayName(tok.entityType, tok.entityId) }}</span>
+          <UiEntityTypeIcon :type="tok.entityType" />
+          <span>{{ tok.entityType }}: {{ entityDisplayName(tok.entityType, tok.entityId) }}</span>
         </NuxtLink>
         <span v-else>{{ tok.text }}</span>
       </template>
     </div>
-    <div v-else-if="showPreview" class="mt-2 text-xs text-neutral-500 italic">
+    <div v-else-if="showPreview" class="mt-2 text-dim italic">
       Type [[ to link to another entity.
     </div>
   </div>

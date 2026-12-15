@@ -7,30 +7,13 @@ const ALLOWED_TABLES = new Set([
   'player_players',
   'player_items',
   'player_known_recipes',
-  'world_regions',
-  'world_rooms',
-  'world_room_exits',
-  'world_room_spawns',
-  'world_terrains',
-  'world_items',
-  'world_mobs',
-  'world_interactables',
-  'world_loot_tables',
-  'world_skill_categories',
-  'world_skills',
-  'world_dialogues',
-  'world_field_definitions',
-  'world_region_overrides',
-  'world_quests',
-  'world_quest_objectives',
-  'world_quest_rewards',
-  'world_recipes',
-  'world_zones',
+  'player_faction_standing',
+  'player_mail',
+  'player_board_post',
 ])
 
 function defaultConnectionString(): string {
   const url = process.env.MUD_DATABASE_URL
-  console.log("url: "+ url)
   if (!url) {
     throw new Error(
       'MUD_DATABASE_URL is required (e.g. postgresql://mud_prod:...@postgres:5432/mud_prod). ' +
@@ -151,17 +134,8 @@ export async function getColumns(table: string): Promise<ColumnInfo[]> {
 }
 
 async function getPrimaryKeyColumn(table: string): Promise<string | null> {
-  const schema = schemaFor(table)
-  const res = await getPool().query<{ column_name: string }>(
-    `SELECT a.attname AS column_name
-       FROM pg_index i
-       JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
-       JOIN pg_class c ON c.oid = i.indrelid
-       JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = $1 AND c.relname = $2 AND i.indisprimary`,
-    [schema, table],
-  )
-  return res.rows[0]?.column_name ?? null
+  const keys = await primaryKeyColumns(table)
+  return keys.length === 1 ? keys[0]! : null
 }
 
 function isComposite(table: string): boolean {
@@ -190,13 +164,41 @@ function buildWhereFromId(table: string, id: unknown, pkColumn: string): { sql: 
   return { sql: `${pkColumn} = $1`, params: [id] }
 }
 
-export async function listRows(table: string, limit = 100, offset = 0) {
-  assertTable(table)
-  const res = await getPool().query(
-    `select * from ${qualified(table)} limit $1 offset $2`,
-    [limit, offset],
+function quoteIdent(name: string): string {
+  return `"${name.replaceAll('"', '""')}"`
+}
+
+async function primaryKeyColumns(table: string): Promise<string[]> {
+  const schema = schemaFor(table)
+  const res = await getPool().query<{ column_name: string }>(
+    `SELECT a.attname AS column_name
+       FROM pg_index i
+       JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+       JOIN pg_class c ON c.oid = i.indrelid
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = $1 AND c.relname = $2 AND i.indisprimary
+      ORDER BY array_position(i.indkey, a.attnum)`,
+    [schema, table],
   )
-  return res.rows
+  return res.rows.map((r) => r.column_name)
+}
+
+export async function listRows(table: string, limit = 100, offset = 0, search = '') {
+  assertTable(table)
+  const columns = (await getColumns(table)).map((c) => c.name)
+  const keys = await primaryKeyColumns(table)
+  const orderBy = (keys.length ? keys : columns.slice(0, 1)).map(quoteIdent).join(', ')
+  const haystack = columns.map((c) => `${quoteIdent(c)}::text`).join(', ')
+  const where = search ? ` where concat_ws(' ', ${haystack}) ilike $1 escape '\\'` : ''
+  const params: unknown[] = search
+    ? [`%${search.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%`]
+    : []
+  const total = await getPool().query<{ c: string }>(`select count(*) as c from ${qualified(table)}${where}`, params)
+  const res = await getPool().query(
+    `select * from ${qualified(table)}${where} order by ${orderBy} limit $${params.length + 1} offset $${params.length + 2}`,
+    [...params, limit, offset],
+  )
+  return { rows: res.rows as Record<string, unknown>[], total: Number(total.rows[0]?.c ?? 0) }
 }
 
 export async function getRow(table: string, id: unknown) {
@@ -210,7 +212,7 @@ export async function getRow(table: string, id: unknown) {
     return res.rows[0] ?? null
   }
   const pk = await getPrimaryKeyColumn(table)
-  if (!pk) throw createError({ statusCode: 400, statusMessage: `Table ${table} has no PK` })
+  if (!pk) throw createError({ statusCode: 400, statusMessage: `Table ${table} has no single-column primary key` })
   const w = buildWhereFromId(table, id, pk)
   const res = await getPool().query(
     `select * from ${qualified(table)} where ${w.sql}`,
@@ -229,7 +231,7 @@ export async function insertRow(table: string, body: Record<string, unknown>) {
   const singlePk = spec ? null : await getPrimaryKeyColumn(table)
   const pkFields = spec ? spec.fields : singlePk ? [singlePk] : []
   if (pkFields.length === 0) {
-    throw createError({ statusCode: 400, statusMessage: `Table ${table} has no PK` })
+    throw createError({ statusCode: 400, statusMessage: `Table ${table} has no single-column primary key` })
   }
 
   const requiredPkFields = pkFields.filter((f) => {
@@ -308,7 +310,7 @@ export async function updateRow(table: string, id: unknown, body: Record<string,
   const singlePk = spec ? null : await getPrimaryKeyColumn(table)
   const pkFields = spec ? spec.fields : singlePk ? [singlePk] : []
   if (pkFields.length === 0) {
-    throw createError({ statusCode: 400, statusMessage: `Table ${table} has no PK` })
+    throw createError({ statusCode: 400, statusMessage: `Table ${table} has no single-column primary key` })
   }
   const validKeys = Object.keys(payload).filter((k) => colNames.includes(k) && !pkFields.includes(k))
   if (validKeys.length === 0) throw createError({ statusCode: 400, statusMessage: 'No updatable columns' })
@@ -353,7 +355,7 @@ export async function deleteRow(table: string, id: unknown) {
     return { changes: res.rowCount ?? 0 }
   }
   const pk = await getPrimaryKeyColumn(table)
-  if (!pk) throw createError({ statusCode: 400, statusMessage: `Table ${table} has no PK` })
+  if (!pk) throw createError({ statusCode: 400, statusMessage: `Table ${table} has no single-column primary key` })
   const w = buildWhereFromId(table, id, pk)
   const res = await getPool().query(
     `delete from ${qualified(table)} where ${w.sql}`,

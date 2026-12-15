@@ -1,23 +1,22 @@
 <script setup lang="ts">
-import { computeGraphLayout, type GraphRoom, type GraphExit } from '~/utils/roomGraph'
+import { computeGraphLayout, type GraphExit, type GraphRoom } from '~/utils/roomGraph'
+import AsciiGridPreview from './AsciiGridPreview.vue'
 import type { Terrain, SpawnMarker } from './AsciiGridPreview.vue'
 
 interface GridRoom {
   room_id: number
   name: string
-  zone_id: number | null
-  width: number | null
-  height: number | null
-  layout: string[]
-  spawns: SpawnMarker[]
+  zone_id?: number | null
+  width?: number | null
+  height?: number | null
+  layout?: string[]
+  spawns?: SpawnMarker[]
 }
 
 interface Cell {
   key: string
-  gx: number
-  gy: number
   room?: GridRoom
-  connect?: { fromRoomId: number; direction: string; fromAll: string[] }
+  connect?: Array<{ fromRoomId: number; fromName: string; direction: string; arrow: string }>
 }
 
 const props = defineProps<{
@@ -26,30 +25,31 @@ const props = defineProps<{
   exits: GraphExit[]
   zones: Array<{ zone_id: number; name: string }>
   terrain: Terrain[]
-  currentRoomId: number
+  currentRoomId?: number | null
+  busy?: boolean
 }>()
 
 const emit = defineEmits<{
   'create-room': [fromRoomId: number | null, direction: string | null]
 }>()
 
-const CELL_W = 124
-const CELL_H = 108
-const DIR_OFFSETS: Array<[string, number, number]> = [
-  ['north', 0, -1],
-  ['south', 0, 1],
-  ['west', -1, 0],
-  ['east', 1, 0],
+const CELL_W = 132
+const CELL_H = 112
+const NEIGHBOURS: Array<[dx: number, dy: number, direction: string, arrow: string]> = [
+  [0, -1, 'south', '↓'],
+  [0, 1, 'north', '↑'],
+  [-1, 0, 'east', '→'],
+  [1, 0, 'west', '←'],
 ]
 
 const graphRooms = computed<GraphRoom[]>(() =>
   props.rooms.map((r) => ({
     room_id: r.room_id,
     name: r.name,
-    region_id: '',
+    region_id: props.regionId,
     terrain: null,
-    width: r.width,
-    height: r.height,
+    width: r.width ?? null,
+    height: r.height ?? null,
   })),
 )
 
@@ -86,39 +86,31 @@ const cells = computed<Cell[]>(() => {
       const key = `${gx},${gy}`
       const room = roomAt.value.get(key)
       if (room) {
-        out.push({ key, gx, gy, room })
+        out.push({ key, room })
         continue
       }
-      const adj: Array<{ id: number; dir: string; label: string }> = []
-      for (const [dirFromCell, dx, dy] of DIR_OFFSETS) {
+      const connect: NonNullable<Cell['connect']> = []
+      for (const [dx, dy, direction, arrow] of NEIGHBOURS) {
         const n = roomAt.value.get(`${gx + dx},${gy + dy}`)
         if (!n) continue
-        const OPP: Record<string, string> = { north: 'south', south: 'north', east: 'west', west: 'east' }
-        adj.push({ id: n.room_id, dir: OPP[dirFromCell]!, label: `#${n.room_id} (${OPP[dirFromCell]})` })
+        connect.push({ fromRoomId: n.room_id, fromName: n.name, direction, arrow })
       }
-      out.push({
-        key,
-        gx,
-        gy,
-        connect: adj.length
-          ? { fromRoomId: adj[0]!.id, direction: adj[0]!.dir, fromAll: adj.map((a) => a.label) }
-          : undefined,
-      })
+      out.push(connect.length ? { key, connect } : { key })
     }
   }
   return out
 })
 
-function zoneName(zoneId: number | null): string | null {
+function zoneName(zoneId: number | null | undefined): string | null {
   if (!zoneId) return null
   return props.zones.find((z) => z.zone_id === zoneId)?.name ?? `zone ${zoneId}`
 }
 
 function previewSize(r: GridRoom): number {
-  const rows = r.layout.length
-  const cols = r.layout.reduce((m, row) => Math.max(m, row.length), 0)
+  const rows = r.layout?.length ?? 0
+  const cols = (r.layout ?? []).reduce((m, row) => Math.max(m, [...row].length), 0)
   if (!rows || !cols) return 4
-  return Math.max(2, Math.min(5, Math.floor(96 / cols), Math.floor(64 / rows)))
+  return Math.max(2, Math.min(5, Math.floor(104 / cols), Math.floor(66 / rows)))
 }
 
 function roomHref(r: GridRoom): string {
@@ -127,65 +119,104 @@ function roomHref(r: GridRoom): string {
 </script>
 
 <template>
-  <div class="bg-neutral-950 border border-neutral-800 rounded p-4 overflow-auto">
-    <div v-if="!rooms.length" class="flex justify-center py-8">
-      <button
-        class="w-32 h-24 border-2 border-dashed border-neutral-700 rounded-lg text-neutral-500 hover:border-emerald-600 hover:text-emerald-400 text-3xl"
-        title="Create the first room in this region"
-        @click="emit('create-room', null, null)"
-      >+</button>
+  <div class="sunken p-2 overflow-auto">
+    <div v-if="!rooms.length" class="flex justify-center py-4">
+      <UiButton variant="primary" :disabled="busy" @click="emit('create-room', null, null)">Create the first room</UiButton>
     </div>
 
     <div
       v-else
-      class="grid gap-2 w-max mx-auto"
+      class="grid gap-1 w-max min-w-full"
       :style="{ gridTemplateColumns: `repeat(${gridCols}, ${CELL_W}px)`, gridAutoRows: CELL_H + 'px' }"
     >
       <template v-for="cell in cells" :key="cell.key">
-        <div
+        <NuxtLink
           v-if="cell.room"
-          class="relative bg-neutral-900 rounded-lg p-2 flex flex-col gap-1"
-          :class="cell.room.room_id === currentRoomId ? 'border-2 border-emerald-500' : 'border border-neutral-700'"
+          :to="roomHref(cell.room)"
+          class="room-tile"
+          :class="{ 'is-here': cell.room.room_id === currentRoomId }"
+          :title="`#${cell.room.room_id} ${cell.room.name || 'untitled'}`"
         >
-          <div class="flex items-baseline justify-between gap-1 min-w-0">
-            <span
-              class="text-[10px] font-mono shrink-0"
-              :class="cell.room.room_id === currentRoomId ? 'text-emerald-300 font-bold' : 'text-neutral-500'"
-            >#{{ cell.room.room_id }}</span>
-            <span v-if="zoneName(cell.room.zone_id)" class="text-[10px] text-indigo-300 truncate">{{ zoneName(cell.room.zone_id) }}</span>
+          <div class="room-tile-title">
+            <span class="font-mono shrink-0">#{{ cell.room.room_id }}</span>
+            <span class="truncate">{{ cell.room.name || 'untitled' }}</span>
           </div>
-          <NuxtLink
-            :to="roomHref(cell.room)"
-            class="text-xs font-semibold truncate hover:text-sky-300 hover:underline"
-            :title="cell.room.name"
-          >{{ cell.room.name || '(unnamed)' }}</NuxtLink>
-          <div class="flex-1 flex items-center justify-center overflow-hidden">
+          <div class="flex-1 flex items-center justify-center overflow-hidden p-1">
             <AsciiGridPreview
-              v-if="cell.room.layout.length"
+              v-if="cell.room.layout?.length"
               :layout="cell.room.layout"
               :terrain="terrain"
-              :spawns="cell.room.spawns"
+              :spawns="cell.room.spawns ?? []"
               :cell-size="previewSize(cell.room)"
               :show-coords="false"
             />
-            <span v-else class="text-[10px] text-neutral-600">no layout</span>
+            <span v-else class="text-dim">no layout</span>
           </div>
-          <div class="text-[10px] text-neutral-500 font-mono text-right">{{ cell.room.width }}×{{ cell.room.height }}</div>
-        </div>
+          <div class="room-tile-foot">
+            <span class="truncate">{{ zoneName(cell.room.zone_id) || 'no zone' }}</span>
+            <span class="font-mono shrink-0">{{ cell.room.width ?? '?' }}×{{ cell.room.height ?? '?' }}</span>
+          </div>
+        </NuxtLink>
 
-        <div
-          v-else
-          class="border border-dashed rounded-lg flex items-center justify-center"
-          :class="cell.connect ? 'border-neutral-700' : 'border-neutral-800/50'"
-        >
+        <div v-else class="map-empty">
           <button
-            v-if="cell.connect"
-            class="w-8 h-8 rounded-full text-neutral-500 hover:text-emerald-300 hover:bg-neutral-800 text-xl leading-none"
-            :title="`New room — connect from ${cell.connect.fromAll.join(', ')}`"
-            @click="emit('create-room', cell.connect.fromRoomId, cell.connect.direction)"
-          >+</button>
+            v-for="c in cell.connect"
+            :key="`${cell.key}-${c.fromRoomId}-${c.direction}`"
+            type="button"
+            class="btn btn-compact font-mono"
+            :disabled="busy"
+            :title="`New room ${c.direction} of #${c.fromRoomId} ${c.fromName}`"
+            @click="emit('create-room', c.fromRoomId, c.direction)"
+          >{{ c.arrow }} #{{ c.fromRoomId }}</button>
         </div>
       </template>
     </div>
   </div>
 </template>
+
+<style scoped>
+.room-tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 2px;
+  background: var(--face);
+  color: var(--ink);
+  text-decoration: none;
+  box-shadow: var(--raised);
+}
+.room-tile:hover .room-tile-title > span:last-child {
+  text-decoration: underline;
+}
+.room-tile-title {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  height: 18px;
+  padding: 2px 3px;
+  margin-bottom: 2px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.room-tile.is-here .room-tile-title {
+  background: var(--navy);
+  color: #ffffff;
+}
+.room-tile-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 2px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.map-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px dashed var(--shadow);
+}
+</style>

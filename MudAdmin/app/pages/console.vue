@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ConfirmOptions } from '~/components/ui/UiConfirmDialog.vue'
+
 definePageMeta({ layout: 'admin' })
 
 interface Entry { cmd: string; output: string; ok: boolean; at: number }
@@ -22,7 +24,7 @@ const restarting = ref(false)
 const history = ref<string[]>([])
 const historyIndex = ref(-1)
 const outputEl = ref<HTMLElement | null>(null)
-const confirmRef = ref<{ ask: (opts: { title: string; body?: string; confirmLabel?: string; danger?: boolean }) => Promise<boolean> } | null>(null)
+const confirmRef = ref<{ ask: (opts: ConfirmOptions) => Promise<boolean> } | null>(null)
 const toast = useToast()
 
 onMounted(() => {
@@ -174,69 +176,67 @@ function fmtTime(at: number) {
 </script>
 
 <template>
-  <div class="space-y-4 max-w-4xl">
-    <div class="flex items-start justify-between gap-4">
-      <div>
-        <h2 class="text-2xl font-semibold">Server console</h2>
-        <p class="text-neutral-400 text-sm mt-1">
-          Run commands on the live MUD server with Admin permission. Type <code>help</code> for the built-in verbs;
-          <code>as &lt;player&gt; &lt;command&gt;</code> runs a command as an online player.
-        </p>
-      </div>
+  <div class="space-y-2 max-w-4xl">
+    <div class="toolbar">
+      <span class="font-bold font-mono">Server console</span>
+      <span class="divider" />
+      <span class="text-dim">Type <code>help</code> for the built-in verbs; <code>as &lt;player&gt; &lt;command&gt;</code> runs a command as an online player.</span>
+      <span class="flex-1" />
       <UiButton variant="danger" :loading="restarting" :disabled="!authed" @click="restart">
         {{ restarting ? 'Restarting…' : 'Restart server' }}
       </UiButton>
     </div>
 
-    <div v-if="!enabled" class="bg-amber-900/40 border border-amber-700 rounded px-3 py-2 text-sm text-amber-200">
+    <div v-if="!enabled" class="notice notice-warn">
       Console is disabled. Set <code>MUD_ADMIN_TOKEN</code> in <code>docker/.env</code> (it configures both mud-server and mud-admin),
       then recreate both containers. Locally, set it in the server's debugger environment and <code>MudAdmin/.env</code>.
     </div>
 
-    <div v-else-if="!authed" class="bg-neutral-900 border border-neutral-800 rounded p-4 space-y-3 max-w-md">
-      <h3 class="text-sm font-semibold text-neutral-200">Admin token required</h3>
-      <p class="text-xs text-neutral-400">Enter the value of <code>MUD_ADMIN_TOKEN</code> (see <code>docker/.env</code> / <code>docker exec mud-admin printenv MUD_ADMIN_TOKEN</code>). It is kept in this browser only.</p>
-      <form class="flex gap-2" @submit.prevent="connect(tokenInput)">
-        <input
-          v-model="tokenInput"
-          :type="showToken ? 'text' : 'password'"
-          placeholder="MUD_ADMIN_TOKEN"
-          spellcheck="false"
-          autocomplete="off"
-          class="flex-1 bg-neutral-950 border border-neutral-700 rounded px-2 py-1.5 text-sm font-mono focus:outline-none focus:border-emerald-600"
-        >
-        <UiButton size="sm" @click="showToken = !showToken">{{ showToken ? 'Hide' : 'Show' }}</UiButton>
-        <UiButton variant="primary" type="submit" :loading="checking">Connect</UiButton>
-      </form>
-      <div v-if="tokenError" class="text-sm text-red-300">{{ tokenError }}</div>
-    </div>
+    <UiPanel v-else-if="!authed" title="Admin token required" class="max-w-md">
+      <div class="w-full space-y-2">
+        <p>Enter the value of <code>MUD_ADMIN_TOKEN</code> (see <code>docker/.env</code> / <code>docker exec mud-admin printenv MUD_ADMIN_TOKEN</code>). It is kept in this browser only.</p>
+        <form class="flex gap-2" @submit.prevent="connect(tokenInput)">
+          <input
+            v-model="tokenInput"
+            :type="showToken ? 'text' : 'password'"
+            placeholder="MUD_ADMIN_TOKEN"
+            spellcheck="false"
+            autocomplete="off"
+            class="flex-1 font-mono"
+          >
+          <UiButton size="sm" @click="showToken = !showToken">{{ showToken ? 'Hide' : 'Show' }}</UiButton>
+          <UiButton variant="primary" type="submit" :loading="checking">Connect</UiButton>
+        </form>
+        <div v-if="tokenError" class="text-error">{{ tokenError }}</div>
+      </div>
+    </UiPanel>
 
-    <template v-else>
-      <UiPanel title="Terminal" :collapsible="false">
-        <template #actions>
-          <span class="text-xs" :class="restarting ? 'text-amber-300 animate-pulse' : 'text-emerald-400'">
-            {{ restarting ? 'server restarting' : 'connected' }}
-          </span>
-        </template>
+    <UiPanel v-else title="Terminal" :collapsible="false">
+      <template #actions>
+        <span :class="restarting ? 'text-warn' : 'text-navy'">
+          {{ restarting ? 'server restarting' : 'connected' }}
+        </span>
+      </template>
+      <div class="w-full">
         <div
           ref="outputEl"
-          class="h-[60vh] overflow-y-auto bg-neutral-950 border border-neutral-800 rounded p-3 font-mono text-xs leading-5 whitespace-pre-wrap break-words"
+          class="term h-[60vh] overflow-y-auto p-3 font-mono leading-5 whitespace-pre-wrap break-words"
         >
           <div v-for="(entry, i) in entries" :key="i" class="mb-2">
-            <div v-if="entry.cmd" class="text-emerald-400"><span class="text-neutral-600">{{ fmtTime(entry.at) }} </span>&gt; {{ entry.cmd }}</div>
-            <div v-else class="text-neutral-600">— console session started {{ fmtTime(entry.at) }} —</div>
-            <div :class="entry.ok ? 'text-neutral-300' : 'text-red-300'">{{ entry.output }}</div>
+            <div v-if="entry.cmd" class="font-bold"><span class="term-dim">{{ fmtTime(entry.at) }} </span>&gt; {{ entry.cmd }}</div>
+            <div v-else class="term-dim">— console session started {{ fmtTime(entry.at) }} —</div>
+            <div :class="entry.ok ? '' : 'font-bold'">{{ entry.output }}</div>
           </div>
         </div>
         <div class="mt-3 flex items-center gap-2">
-          <span class="font-mono text-sm text-emerald-400">&gt;</span>
+          <span class="font-mono text-navy">&gt;</span>
           <input
             v-model="input"
             type="text"
             spellcheck="false"
             autocomplete="off"
             placeholder="type a command… (↑/↓ for history)"
-            class="flex-1 bg-neutral-950 border border-neutral-800 rounded px-2 py-1.5 font-mono text-sm focus:outline-none focus:border-emerald-600"
+            class="flex-1 font-mono"
             :disabled="busy || restarting"
             @keydown.up.prevent="historyPrev"
             @keydown.down.prevent="historyNext"
@@ -244,8 +244,8 @@ function fmtTime(at: number) {
           >
           <UiButton variant="primary" :loading="busy" :disabled="restarting" @click="submit">Run</UiButton>
         </div>
-      </UiPanel>
-    </template>
+      </div>
+    </UiPanel>
 
     <UiConfirmDialog ref="confirmRef" />
   </div>

@@ -9,18 +9,17 @@
     "mud-ws-gateway"
   ],
   "scripts": {
+    "dev": "run-p dev:client dev:admin dev:gateway",
     "dev:client": "npm --workspace mudclient run dev",
     "dev:admin": "npm --workspace MudAdmin run dev",
     "dev:clientGateway": "run-p dev:client dev:gateway",
     "dev:gateway": "npm --workspace mud-ws-gateway run dev",
     "build:client": "npm --workspace mudclient run build",
-  "build:clientGateWay": "npm --workspace mudclient run build && npm --workspace mud-ws-gateway run build" ,
-   "build:admin": "npm --workspace MudAdmin run build",
+    "build:clientGateWay": "npm --workspace mudclient run build && npm --workspace mud-ws-gateway run build",
+    "build:admin": "npm --workspace MudAdmin run build",
     "build:gateway": "npm --workspace mud-ws-gateway run build",
     "build:all": "npm run build:client && npm run build:admin && npm run build:gateway",
     "typecheck:client": "npm --workspace mudclient run typecheck",
-    "typecheck:admin": "npm --workspace MudAdmin run typecheck",
-    "db:import": "node scripts/sqlite-to-pg.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "db:migrate:list": "node scripts/migrate.mjs --list",
     "db:sync:prod-to-beta": "bash scripts/pg-sync-prod-to-beta.sh",
@@ -31,5 +30,8 @@
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "npm-run-all2": "^8.0.4"
   }
 }

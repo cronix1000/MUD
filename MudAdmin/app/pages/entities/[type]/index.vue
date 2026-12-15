@@ -42,6 +42,7 @@ watch([q, sort], () => {
 })
 
 const totalPages = computed(() => Math.max(1, Math.ceil((data.value?.total ?? 0) / PAGE_SIZE)))
+useStatusText(() => (data.value ? `${data.value.total} ${schema.value.singular.toLowerCase()}(s)` : 'Loading…'))
 const rangeStart = computed(() => (data.value?.rows.length ?? 0) === 0 ? 0 : (page.value - 1) * PAGE_SIZE + 1)
 const rangeEnd = computed(() => (page.value - 1) * PAGE_SIZE + (data.value?.rows.length ?? 0))
 
@@ -151,87 +152,69 @@ function fieldPreview(doc: Record<string, unknown>): string {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex items-center justify-between gap-3">
-      <div class="flex items-baseline gap-3">
-        <h2 class="text-xl font-semibold">{{ schema.label }}</h2>
-        <span v-if="data" class="text-xs text-neutral-500">{{ data.total }} total</span>
-      </div>
-      <UiButton v-if="schema.listMode !== 'palette'" variant="primary" size="sm" @click="showCreate = true">+ New</UiButton>
-    </div>
-
-    <TerrainPaletteView v-if="schema.listMode === 'palette'" />
-
-    <template v-else>
-    <div class="flex items-center gap-2 flex-wrap">
-      <input
-        v-model="q"
-        placeholder="search id or name..."
-        class="flex-1 min-w-48 bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm"
-      />
-      <select v-model="sort" class="bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm">
-        <option value="id">sort: id</option>
-        <option value="name">sort: name</option>
-        <option value="updated">sort: updated</option>
+  <TerrainPaletteView v-if="schema.listMode === 'palette'" />
+  <div v-else class="space-y-2">
+    <div class="toolbar">
+      <UiButton variant="primary" size="sm" @click="showCreate = true">New…</UiButton>
+      <span class="divider" />
+      <input v-model="q" placeholder="Search id or name" class="flex-1 min-w-48" />
+      <select v-model="sort" aria-label="Sort by">
+        <option value="id">Sort: id</option>
+        <option value="name">Sort: name</option>
+        <option value="updated">Sort: updated</option>
       </select>
-      <UiButton v-if="selected.size" size="sm" variant="danger" @click="bulkRemove">
-        Delete {{ selected.size }} selected
-      </UiButton>
+      <UiButton v-if="selected.size" size="sm" variant="danger" @click="bulkRemove">Delete {{ selected.size }} selected</UiButton>
     </div>
 
-    <p v-if="error" class="bg-red-900/40 border border-red-700 rounded px-3 py-2 text-sm text-red-200">Failed to load entities.</p>
+    <p v-if="error" class="notice notice-error">Failed to load entities.</p>
 
-    <div class="bg-neutral-900 border border-neutral-800 rounded overflow-hidden">
-      <table class="w-full text-sm">
-        <thead class="text-left text-neutral-500 text-xs">
+    <div class="listview-box">
+      <table class="listview">
+        <thead>
           <tr>
-            <th class="px-3 py-2 w-8">
-              <input type="checkbox" :checked="allVisibleSelected" @change="toggleAll" />
+            <th class="w-7">
+              <input type="checkbox" aria-label="Select all" :checked="allVisibleSelected" @change="toggleAll" />
             </th>
-            <th class="px-3 py-2">{{ schema.idLabel }}</th>
-            <th class="px-3 py-2">name</th>
-            <th class="px-3 py-2">parent</th>
-            <th class="px-3 py-2">updated</th>
+            <th>{{ schema.idLabel }}</th>
+            <th>Name</th>
+            <th>Parent</th>
+            <th>Updated</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          <tr v-if="pending"><td colspan="6" class="px-3 py-3 text-center text-neutral-500">Loading…</td></tr>
-          <tr v-else-if="!data?.rows.length"><td colspan="6" class="px-3 py-3 text-center text-neutral-500">No entities. Create one with + New.</td></tr>
-          <tr v-for="row in data?.rows ?? []" :key="row.entity_id" class="border-t border-neutral-800" :class="{ 'bg-neutral-900/60': selected.has(row.entity_id) }">
-            <td class="px-3 py-2">
-              <input type="checkbox" :checked="selected.has(row.entity_id)" @change="toggleRow(row.entity_id)" />
-            </td>
-            <td class="px-3 py-2">
+          <tr v-if="pending"><td colspan="6" class="text-center text-dim py-3">Loading…</td></tr>
+          <tr v-else-if="!data?.rows.length"><td colspan="6" class="text-center text-dim py-3">No entities yet. Use New… to create one.</td></tr>
+          <tr v-for="row in data?.rows ?? []" :key="row.entity_id" :class="{ 'is-selected': selected.has(row.entity_id) }">
+            <td><input type="checkbox" :aria-label="`Select ${row.entity_id}`" :checked="selected.has(row.entity_id)" @change="toggleRow(row.entity_id)" /></td>
+            <td>
               <NuxtLink
                 :to="`/entities/${entityType}/${encodeURIComponent(row.entity_id)}`"
-                class="font-mono text-sky-400 hover:underline"
+                class="font-mono btn-link"
               >{{ row.entity_id }}</NuxtLink>
             </td>
-            <td class="px-3 py-2">{{ fieldPreview(row.doc) }}</td>
-            <td class="px-3 py-2 font-mono text-xs text-neutral-400">{{ row.parent_id ?? '' }}</td>
-            <td class="px-3 py-2 text-xs text-neutral-500">{{ new Date(row.updated_at).toLocaleString() }}</td>
-            <td class="px-3 py-2 text-right whitespace-nowrap">
-              <button class="text-neutral-300 hover:underline text-xs mr-3" @click="duplicate(row)">duplicate</button>
-              <button class="text-red-400 hover:underline text-xs" @click="remove(row.entity_id)">delete</button>
+            <td>{{ fieldPreview(row.doc) }}</td>
+            <td class="font-mono">{{ row.parent_id ?? '' }}</td>
+            <td class="font-mono text-dim whitespace-nowrap">{{ new Date(row.updated_at).toLocaleString() }}</td>
+            <td class="text-right whitespace-nowrap">
+              <button type="button" class="btn-link mr-4" @click="duplicate(row)">Duplicate</button>
+              <button type="button" class="btn-link btn-danger" @click="remove(row.entity_id)">Delete</button>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <div v-if="totalPages > 1 || data?.total" class="flex items-center justify-between text-xs text-neutral-500">
-      <span v-if="data">{{ rangeStart }}–{{ rangeEnd }} of {{ data.total }}</span>
-      <span v-else></span>
-      <div class="flex items-center gap-2">
-        <UiButton size="sm" :disabled="page <= 1" @click="page--">← Prev</UiButton>
-        <span>page {{ page }} / {{ totalPages }}</span>
-        <UiButton size="sm" :disabled="page >= totalPages" @click="page++">Next →</UiButton>
+    <div v-if="data?.total" class="flex items-center justify-between">
+      <span class="text-dim">{{ rangeStart }}–{{ rangeEnd }} of {{ data.total }}</span>
+      <div v-if="totalPages > 1" class="flex items-center gap-2">
+        <UiButton size="sm" :disabled="page <= 1" @click="page--">◄ Prev</UiButton>
+        <span>Page {{ page }} of {{ totalPages }}</span>
+        <UiButton size="sm" :disabled="page >= totalPages" @click="page++">Next ►</UiButton>
       </div>
     </div>
 
     <EntityCreatePanel v-if="showCreate" :entity-type="entityType" @created="() => {}" @close="showCreate = false" />
     <UiConfirmDialog ref="confirmRef" />
-    </template>
   </div>
 </template>

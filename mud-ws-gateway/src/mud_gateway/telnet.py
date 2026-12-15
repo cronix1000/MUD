@@ -8,7 +8,6 @@ Reference: RFC 854 (telnet), Aardwolf/IRE GMCP module catalog.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -128,23 +127,6 @@ class Decoder:
                     self._state = _State.IN_SUBNEG
 
         return out
-
-    def text_bytes(self, data: bytes) -> Iterator[Decoded]:
-        return iter(self.feed(data))
-
-
-def escape_text(text: bytes) -> bytes:
-    """Escape literal 0xFF bytes inside ordinary text as 0xFF 0xFF."""
-    out = bytearray()
-    out.extend(text)
-    i = 0
-    while i < len(out):
-        if out[i] == IAC:
-            out.insert(i + 1, IAC)
-            i += 2
-        else:
-            i += 1
-    return bytes(out)
 
 
 def build_negotiation(cmd: int, opt: int) -> bytes:

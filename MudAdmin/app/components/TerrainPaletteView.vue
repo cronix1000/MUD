@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import type { ConfirmOptions } from '~/components/ui/UiConfirmDialog.vue'
 import { tilePreviewStyle } from '~/utils/ansi'
 
 const toast = useToast()
-const confirmRef = ref<{ ask: (opts: { title: string; body?: string; confirmLabel?: string; danger?: boolean }) => Promise<boolean> } | null>(null)
+const confirmRef = ref<{ ask: (opts: ConfirmOptions) => Promise<boolean> } | null>(null)
 
 interface TerrainRow {
   entity_id: string
@@ -49,12 +50,26 @@ const newRow = ref({
 
 const editing = ref<Record<string, Partial<TerrainRow>>>({})
 
+function isSymbolValid(symbol: string): boolean {
+  return symbol.length === 1 && symbol.charCodeAt(0) >= 0x21 && symbol.charCodeAt(0) <= 0x7e
+}
+
+const invalidSymbols = computed(() =>
+  [...new Set(rows.value.filter((r) => !isSymbolValid(r.symbol)).map((r) => r.symbol))],
+)
+const invalidSymbolList = computed(() => invalidSymbols.value.map((s) => `'${s}'`).join(' '))
+const newSymbolInvalid = computed(() => newRow.value.symbol.length > 0 && !isSymbolValid(newRow.value.symbol))
+
 const usedSymbols = computed(() => new Set(rows.value.map((r) => r.symbol)))
 const symbolConflict = computed(() => usedSymbols.value.has(newRow.value.symbol))
 
 async function addRow() {
-  if (!newRow.value.symbol || !newRow.value.name) {
-    toast.error('symbol and name are required')
+  if (!isSymbolValid(newRow.value.symbol)) {
+    toast.error('Use one plain character such as # or ~')
+    return
+  }
+  if (!newRow.value.name) {
+    toast.error('Name is required')
     return
   }
   if (symbolConflict.value) {
@@ -88,9 +103,14 @@ async function addRow() {
 
 async function saveRow(r: TerrainRow) {
   const patch = editing.value[r.entity_id] ?? {}
+  const symbol = String(patch.symbol ?? r.symbol)
+  if (!isSymbolValid(symbol)) {
+    toast.error('Use one plain character such as # or ~')
+    return
+  }
   const doc: Record<string, unknown> = {
     ...r.doc,
-    symbol: patch.symbol ?? r.symbol,
+    symbol,
     name: (patch.name ?? r.name) as string,
     color: (patch.color ?? r.color) as string,
     bg_color: (patch.bg_color ?? r.bg_color) as string,
@@ -184,173 +204,174 @@ function validateLayouts() {
   if (!results.length) toast.success('All layouts look good')
   else toast.info(`${results.length} room(s) with layout issues`)
 }
-
-const inputClass = 'w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm'
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex items-center justify-between gap-3">
-      <p class="text-neutral-400 text-sm">
+  <div class="space-y-2">
+    <div v-if="invalidSymbols.length" class="notice notice-warn">
+      These tile symbols are not one printable character: {{ invalidSymbolList }}. The server reads only the first byte of a symbol, so rooms will misread them.
+    </div>
+
+    <div class="toolbar">
+      <p class="flex-1 min-w-0">
         Global fallback terrain tiles used in room layouts.
         Each region may override these in the
-        <NuxtLink to="/world/regions" class="text-sky-400 hover:underline">region editor</NuxtLink>
+        <NuxtLink to="/world/regions">region editor</NuxtLink>
         via <code>floor_palette</code>.
       </p>
       <UiButton size="sm" @click="validateLayouts">Validate all layouts</UiButton>
     </div>
 
-    <div class="bg-neutral-900 border border-neutral-800 rounded p-4">
-      <h3 class="text-sm uppercase tracking-wide text-neutral-500 mb-2">New tile</h3>
-      <div class="grid grid-cols-2 md:grid-cols-8 gap-2 items-end">
-        <label class="text-sm">
-          <span class="block text-neutral-400 mb-1">Symbol</span>
+    <UiPanel title="New tile">
+      <div class="w-full grid grid-cols-2 md:grid-cols-4 xl:grid-cols-9 gap-2 items-end">
+        <label>
+          <span class="block mb-1">Symbol</span>
           <input
             v-model="newRow.symbol"
             maxlength="1"
-            class="w-full bg-neutral-950 border rounded px-2 py-1 font-mono text-center text-lg"
-            :class="symbolConflict ? 'border-red-700' : 'border-neutral-700'"
-            :title="symbolConflict ? 'Already in palette' : ''"
+            class="w-full font-mono text-center text-lg"
+            :class="newSymbolInvalid ? 'is-invalid' : ''"
           />
+          <span v-if="newSymbolInvalid" class="block mt-1 text-error">Use one plain character such as # or ~</span>
         </label>
-        <label class="text-sm md:col-span-2">
-          <span class="block text-neutral-400 mb-1">Name</span>
-          <input v-model="newRow.name" :class="inputClass" />
+        <label class="md:col-span-2">
+          <span class="block mb-1">Name</span>
+          <input v-model="newRow.name" class="w-full" />
         </label>
-        <label class="text-sm md:col-span-1">
-          <span class="block text-neutral-400 mb-1">Foreground</span>
-          <AdminAnsiColorSelect :model-value="newRow.color" @update:model-value="(v: string) => newRow.color = v" />
+        <label>
+          <span class="block mb-1">Foreground</span>
+          <AdminAnsiColorSelect :model-value="newRow.color" @update:model-value="(v: string) => (newRow.color = v)" />
         </label>
-        <label class="text-sm md:col-span-1">
-          <span class="block text-neutral-400 mb-1">Background</span>
-          <AdminAnsiColorSelect :model-value="newRow.bg_color" background @update:model-value="(v: string) => newRow.bg_color = v" />
+        <label>
+          <span class="block mb-1">Background</span>
+          <AdminAnsiColorSelect :model-value="newRow.bg_color" background @update:model-value="(v: string) => (newRow.bg_color = v)" />
         </label>
-        <label class="text-sm">
-          <span class="block text-neutral-400 mb-1">Move cost</span>
-          <input v-model.number="newRow.move_cost" type="number" min="1" :class="inputClass" />
+        <label>
+          <span class="block mb-1">Move cost</span>
+          <input v-model.number="newRow.move_cost" type="number" min="1" class="w-full" />
         </label>
-        <label class="text-sm flex items-center gap-2 pb-1.5">
+        <label class="flex items-center gap-2 pb-1">
           <input v-model="newRow.blocks_move" type="checkbox" />
           <span>Blocks move</span>
         </label>
-        <div class="md:col-span-8 flex justify-end">
-          <span
-            class="inline-block w-8 h-8 mr-3 text-center text-lg font-bold font-mono rounded border border-neutral-700 leading-8"
-            :style="tilePreviewStyle(newRow.color, newRow.bg_color)"
-          >{{ newRow.symbol || '?' }}</span>
-          <UiButton size="sm" variant="primary" @click="addRow">+ Add tile</UiButton>
-        </div>
-        <label class="text-sm flex items-center gap-2 md:col-span-8 -mt-2">
+        <label class="flex items-center gap-2 pb-1">
           <input v-model="newRow.blocks_sight" type="checkbox" />
           <span>Blocks sight</span>
         </label>
+        <div class="flex items-center gap-3 pb-1">
+          <span
+            class="inline-block w-8 h-8 text-center text-lg font-bold font-mono border border-shadow leading-8"
+            :style="tilePreviewStyle(newRow.color, newRow.bg_color)"
+          >{{ newRow.symbol || '?' }}</span>
+          <UiButton variant="primary" @click="addRow">Add tile</UiButton>
+        </div>
       </div>
-    </div>
+    </UiPanel>
 
-    <div class="overflow-x-auto rounded border border-neutral-800">
-      <table class="w-full text-sm">
-        <thead class="bg-neutral-900 text-left">
+    <div class="listview-box">
+      <table class="listview">
+        <thead>
           <tr>
-            <th class="px-3 py-2 font-medium border-b border-neutral-800 w-16">Tile</th>
-            <th class="px-3 py-2 font-medium border-b border-neutral-800">Symbol</th>
-            <th class="px-3 py-2 font-medium border-b border-neutral-800">Name</th>
-            <th class="px-3 py-2 font-medium border-b border-neutral-800">Foreground</th>
-            <th class="px-3 py-2 font-medium border-b border-neutral-800">Background</th>
-            <th class="px-3 py-2 font-medium border-b border-neutral-800 w-24">Move cost</th>
-            <th class="px-3 py-2 font-medium border-b border-neutral-800 w-24">Blocks move</th>
-            <th class="px-3 py-2 font-medium border-b border-neutral-800 w-24">Blocks sight</th>
-            <th class="px-3 py-2 border-b border-neutral-800 w-36"></th>
+            <th class="w-12">Tile</th>
+            <th>Symbol</th>
+            <th>Name</th>
+            <th class="w-44">Foreground</th>
+            <th class="w-44">Background</th>
+            <th class="w-20">Move cost</th>
+            <th class="w-16">Blocks move</th>
+            <th class="w-16">Blocks sight</th>
+            <th class="w-24"></th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="r in rows" :key="r.entity_id" class="hover:bg-neutral-900/60">
-            <td class="px-3 py-2 border-b border-neutral-900">
+          <tr v-if="!rows.length">
+            <td colspan="9" class="text-center text-dim py-3">No tiles yet. Add one above.</td>
+          </tr>
+          <tr v-for="r in rows" :key="r.entity_id">
+            <td>
               <div
-                class="w-8 h-8 inline-flex items-center justify-center font-mono text-base rounded border border-neutral-800"
+                class="w-8 h-8 inline-flex items-center justify-center font-mono border border-shadow"
                 :style="tilePreviewStyle(field(r, 'color'), field(r, 'bg_color'))"
               >
                 {{ r.symbol === ' ' ? '·' : r.symbol }}
               </div>
             </td>
-            <td class="px-3 py-2 border-b border-neutral-900 font-mono">
+            <td class="font-mono">
               <NuxtLink
-                v-if="!editing[r.entity_id]?.symbol"
+                v-if="editing[r.entity_id]?.symbol === undefined"
                 :to="`/entities/terrain/${encodeURIComponent(r.entity_id)}`"
-                class="text-sky-400 hover:underline"
               >{{ r.symbol === ' ' ? '(space)' : r.symbol }}</NuxtLink>
-              <input
-                v-else
-                :value="field(r, 'symbol')"
-                maxlength="1"
-                class="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 font-mono text-center"
-                @input="setField(r, 'symbol', ($event.target as HTMLInputElement).value)"
-              />
+              <template v-else>
+                <input
+                  :value="field(r, 'symbol')"
+                  maxlength="1"
+                  class="w-full font-mono text-center"
+                  :class="isSymbolValid(String(field(r, 'symbol'))) ? '' : 'is-invalid'"
+                  @input="setField(r, 'symbol', ($event.target as HTMLInputElement).value)"
+                />
+                <span v-if="!isSymbolValid(String(field(r, 'symbol')))" class="block text-error">Use one plain character such as # or ~</span>
+              </template>
             </td>
-            <td class="px-3 py-2 border-b border-neutral-900">
+            <td>
               <input
                 :value="field(r, 'name') as string"
-                :class="inputClass"
+                class="w-full"
                 @input="setField(r, 'name', ($event.target as HTMLInputElement).value)"
               />
             </td>
-            <td class="px-3 py-2 border-b border-neutral-900 w-44">
+            <td class="w-44">
               <AdminAnsiColorSelect
                 :model-value="field(r, 'color') as string"
                 @update:model-value="(v: string) => setField(r, 'color', v)"
               />
             </td>
-            <td class="px-3 py-2 border-b border-neutral-900 w-44">
+            <td class="w-44">
               <AdminAnsiColorSelect
                 :model-value="field(r, 'bg_color') as string"
                 background
                 @update:model-value="(v: string) => setField(r, 'bg_color', v)"
               />
             </td>
-            <td class="px-3 py-2 border-b border-neutral-900">
+            <td>
               <input
                 :value="field(r, 'move_cost') as number"
                 type="number"
                 min="1"
-                :class="inputClass"
+                class="w-16"
                 @input="setField(r, 'move_cost', Number(($event.target as HTMLInputElement).value))"
               />
             </td>
-            <td class="px-3 py-2 border-b border-neutral-900">
+            <td>
               <input
                 :checked="field(r, 'blocks_move') as boolean"
                 type="checkbox"
                 @change="setField(r, 'blocks_move', ($event.target as HTMLInputElement).checked)"
               />
             </td>
-            <td class="px-3 py-2 border-b border-neutral-900">
+            <td>
               <input
                 :checked="field(r, 'blocks_sight') as boolean"
                 type="checkbox"
                 @change="setField(r, 'blocks_sight', ($event.target as HTMLInputElement).checked)"
               />
             </td>
-            <td class="px-3 py-2 border-b border-neutral-900 whitespace-nowrap text-right">
-              <UiButton size="sm" variant="primary" class="mr-2" @click="saveRow(r)">save</UiButton>
-              <UiButton size="sm" variant="danger" @click="deleteRow(r)">delete</UiButton>
-            </td>
-          </tr>
-          <tr v-if="!rows.length">
-            <td colspan="9" class="px-3 py-6 text-center text-neutral-500">
-              No tiles yet. Add one above.
+            <td class="text-right whitespace-nowrap">
+              <button type="button" class="btn-link mr-4" @click="saveRow(r)">Save</button>
+              <button type="button" class="btn-link btn-danger" @click="deleteRow(r)">Delete</button>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <div v-if="validationResults" class="bg-neutral-900 border border-neutral-800 rounded p-4">
-      <h3 class="text-sm font-semibold mb-2">Layout validation</h3>
-      <div v-if="!validationResults.length" class="text-emerald-400 text-sm">All layouts look good.</div>
+    <div v-if="validationResults" class="p-3 panel">
+      <h3 class="font-bold mb-2">Layout validation</h3>
+      <div v-if="!validationResults.length" class="text-navy">All layouts look good.</div>
       <ul v-else class="space-y-2">
-        <li v-for="r in validationResults" :key="r.entity_id" class="border-l-2 border-amber-600 pl-3 text-sm">
-          <NuxtLink :to="`/entities/room/${encodeURIComponent(r.entity_id)}`" class="text-sky-400 hover:underline font-mono">{{ r.region_id }}::{{ r.room_id }} {{ r.name }}</NuxtLink>
-          <ul class="ml-4 mt-1 text-neutral-300">
-            <li v-for="(iss, i) in r.issues" :key="i" class="font-mono text-xs">• {{ iss }}</li>
+        <li v-for="r in validationResults" :key="r.entity_id" class="border-l-2 border-warn pl-3">
+          <NuxtLink :to="`/entities/room/${encodeURIComponent(r.entity_id)}`" class="font-mono">{{ r.region_id }}::{{ r.room_id }} {{ r.name }}</NuxtLink>
+          <ul class="ml-4 mt-1">
+            <li v-for="(iss, i) in r.issues" :key="i" class="font-mono">• {{ iss }}</li>
           </ul>
         </li>
       </ul>

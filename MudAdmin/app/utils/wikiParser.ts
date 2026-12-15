@@ -1,4 +1,4 @@
-export type EntityType = 'room' | 'npc' | 'mob' | 'item' | 'quest' | 'region' | 'skill' | 'skill_category' | 'recipe' | 'interactable' | 'zone' | 'loot_table' | 'terrain' | 'dialogue' | 'faction' | 'class' | 'race' | 'shop' | 'board'
+export type EntityType = 'room' | 'npc' | 'mob' | 'item' | 'quest' | 'region' | 'skill' | 'skill_category' | 'recipe' | 'interactable' | 'resource' | 'zone' | 'loot_table' | 'terrain' | 'dialogue' | 'faction' | 'class' | 'race' | 'shop' | 'board'
 
 export interface WikiToken {
   type: 'text' | 'link'
@@ -41,29 +41,34 @@ export function entityHref(type: EntityType, id: string): string {
   return `/entities/${routeType}/${encodeURIComponent(id)}`
 }
 
-export const ENTITY_COLORS: Record<EntityType, string> = {
-  room: 'bg-emerald-900/40 text-emerald-200 border-emerald-700/50',
-  npc: 'bg-cyan-900/40 text-cyan-200 border-cyan-700/50',
-  mob: 'bg-red-900/40 text-red-200 border-red-700/50',
-  item: 'bg-yellow-900/40 text-yellow-200 border-yellow-700/50',
-  quest: 'bg-amber-900/40 text-amber-200 border-amber-700/50',
-  region: 'bg-sky-900/40 text-sky-200 border-sky-700/50',
-  skill: 'bg-purple-900/40 text-purple-200 border-purple-700/50',
-  recipe: 'bg-teal-900/40 text-teal-200 border-teal-700/50',
-  interactable: 'bg-pink-900/40 text-pink-200 border-pink-700/50',
-  zone: 'bg-indigo-900/40 text-indigo-200 border-indigo-700/50',
-  loot_table: 'bg-orange-900/40 text-orange-200 border-orange-700/50',
-  skill_category: 'bg-violet-900/40 text-violet-200 border-violet-700/50',
-  terrain: 'bg-lime-900/40 text-lime-200 border-lime-700/50',
-  dialogue: 'bg-fuchsia-900/40 text-fuchsia-200 border-fuchsia-700/50',
-  faction: 'bg-rose-900/40 text-rose-200 border-rose-700/50',
-  class: 'bg-blue-900/40 text-blue-200 border-blue-700/50',
-  race: 'bg-cyan-900/40 text-cyan-200 border-cyan-700/50',
-  shop: 'bg-stone-900/40 text-stone-200 border-stone-700/50',
-  board: 'bg-neutral-900/40 text-neutral-200 border-neutral-700/50',
+export const ENTITY_PAINT: Record<EntityType, string> = {
+  room: '#008000',
+  npc: '#008080',
+  mob: '#800000',
+  item: '#808000',
+  quest: '#c08000',
+  region: '#000080',
+  skill: '#800080',
+  recipe: '#00a0a0',
+  interactable: '#c040a0',
+  resource: '#40a000',
+  zone: '#0000c0',
+  loot_table: '#c06000',
+  skill_category: '#6000a0',
+  terrain: '#6a9a00',
+  dialogue: '#b060d0',
+  faction: '#c00060',
+  class: '#4060e0',
+  race: '#40a0c0',
+  shop: '#a08868',
+  board: '#707070',
 }
 
-export const knownTypes: EntityType[] = ['room', 'npc', 'mob', 'item', 'quest', 'region', 'skill', 'skill_category', 'recipe', 'interactable', 'zone', 'loot_table', 'terrain', 'dialogue', 'faction', 'class', 'race', 'shop', 'board']
+export function isWikiEntityType(type: string): type is EntityType {
+  return Object.prototype.hasOwnProperty.call(ENTITY_ICONS, type)
+}
+
+export const knownTypes: EntityType[] = ['room', 'npc', 'mob', 'item', 'quest', 'region', 'skill', 'skill_category', 'recipe', 'interactable', 'resource', 'zone', 'loot_table', 'terrain', 'dialogue', 'faction', 'class', 'race', 'shop', 'board']
 
 export const ENTITY_ICONS: Record<EntityType, string> = {
   room: '#',
@@ -75,6 +80,7 @@ export const ENTITY_ICONS: Record<EntityType, string> = {
   skill: '*',
   recipe: '+',
   interactable: '^',
+  resource: 'Ŧ',
   zone: '§',
   loot_table: '%',
   skill_category: '*',

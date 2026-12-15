@@ -138,6 +138,21 @@ export const COMPOSITE_KEYS: Record<string, CompositeKeySpec> = {
       return { region_id, zone_id: n }
     },
   },
+  player_faction_standing: {
+    fields: ['player_id', 'faction_id'],
+    encode: (r) => `${r.player_id}::${r.faction_id}`,
+    decode: (raw) => {
+      const [player_id, faction_id] = decodeURIComponent(raw).split('::')
+      if (!player_id || !faction_id) {
+        throw new Error(`Invalid composite key: ${raw}`)
+      }
+      const n = Number(player_id)
+      if (!Number.isInteger(n)) {
+        throw new Error(`Invalid player_id: ${player_id}`)
+      }
+      return { player_id: n, faction_id }
+    },
+  },
 }
 
 export function isCompositeKey(table: string): boolean {

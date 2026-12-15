@@ -23,7 +23,7 @@ from aiohttp import WSCloseCode, WSMsgType
 from aiohttp.web import WebSocketResponse
 
 from .gmcp import error_envelope, parse_browser_envelope, text_envelope
-from .session import GMCPSession
+from .session import BrowserInputError, GMCPSession
 
 LOG = logging.getLogger("mud_gateway.bridge")
 
@@ -63,11 +63,19 @@ async def _ws_to_tcp(
             if raw_text is not None:
                 envelope = parse_browser_envelope(raw_text)
                 if envelope is None:
+                    if raw_text.lstrip().startswith("{"):
+                        LOG.warning("[%s] ws->tcp: malformed JSON envelope", conn_id)
+                        await ws.send_str(error_envelope("invalid browser envelope: malformed JSON"))
+                        continue
                     out = raw_text.encode("utf-8")
                 else:
                     out = session.feed_from_browser(envelope)
             else:
                 out = raw_bytes or b""
+        except BrowserInputError as exc:
+            LOG.warning("[%s] ws->tcp: rejected envelope: %s", conn_id, exc)
+            await ws.send_str(error_envelope(str(exc)))
+            continue
         except Exception:
             LOG.exception("[%s] ws->tcp: failed to encode envelope", conn_id)
             await ws.send_str(error_envelope("gateway encode failure"))
