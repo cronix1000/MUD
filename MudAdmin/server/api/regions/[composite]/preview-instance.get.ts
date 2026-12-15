@@ -6,8 +6,8 @@ function scriptsRoot(): string {
   const envRoot = process.env.MUD_SCRIPTS_PATH
   const candidates = [
     envRoot,
-    resolvePath(process.cwd(), '..', 'ModularMudServer', 'scripts'),
-    resolvePath(process.cwd(), 'ModularMudServer', 'scripts'),
+    resolvePath(process.cwd(), '..', 'game', 'scripts'),
+    resolvePath(process.cwd(), 'game', 'scripts'),
   ].filter(Boolean) as string[]
   const found = candidates.find((p) => existsSync(p))
   return found ?? ''

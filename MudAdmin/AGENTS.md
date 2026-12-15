@@ -64,7 +64,7 @@ Everything else under `world/`, `loot/`, `recipes/`, `world_mobs/`, `world_items
 
 ## World documents (`world.entities`)
 
-All static world content lives in `world.entities (entity_type, entity_id, doc JSONB, parent_id, mod_origin)`. One row per entity; one `PUT` per save. The C++ server loads the same docs at boot (see `ModularMudServer/AGENTS.md`).
+All static world content lives in `world.entities (entity_type, entity_id, doc JSONB, parent_id, mod_origin)`. One row per entity; one `PUT` per save. The game server loads the same docs at boot.
 
 ### Editor architecture
 
@@ -107,7 +107,7 @@ Accounts live in **`players.users`** (`username` unique case-insensitively via `
 
 Database schema changes are versioned in `server/utils/migrate.ts` (31 migrations currently; `rewriteSql` rewrites SQLite-isms like AUTOINCREMENT -> IDENTITY and prefixes schemas). Visit `/_migrate` and click **Run pending** to apply. Each run:
 
-1. Optionally (default on — the run endpoint accepts `{backup: boolean}`) `pg_dump`s the database to `ModularMudServer/mud.db.snapshots/mud.snap.{ISO}.sql` (dir overridable via `MUD_SNAPSHOTS_DIR`).
+1. Optionally (default on — the run endpoint accepts `{backup: boolean}`) `pg_dump`s the database to `snapshots/mud.snap.{ISO}.sql` (dir overridable via `MUD_SNAPSHOTS_DIR`).
 2. Runs pending migrations inside one transaction; aborts on first failure (rolled back automatically).
 3. Records applied versions in `_meta._migrations`.
 
@@ -119,7 +119,7 @@ If the schema was created by a different tool but `_meta._migrations` is empty, 
 
 ## Snapshots
 
-`/snapshots` manages manual rollback files in `ModularMudServer/mud.db.snapshots/` (name kept from the SQLite era — these are **pg_dump `.sql` files**, dir overridable via `MUD_SNAPSHOTS_DIR`):
+`/snapshots` manages manual rollback files in `snapshots/` (name kept from the SQLite era — these are **pg_dump `.sql` files**, dir overridable via `MUD_SNAPSHOTS_DIR`):
 
 - Create: `pg_dump --no-owner --no-privileges --clean --if-exists` -> `mud.snap.{ISO}.sql`.
 - Restore: path-containment check, safety `pg_dump` to `mud.snap.pre-restore.{ms}.sql` first, then `psql --single-transaction --variable ON_ERROR_STOP=1 --file`.
@@ -164,10 +164,10 @@ Editing is **always in VSCode** — the admin never writes Lua files.
 
 1. In admin, find a script path in any Script tab.
 2. Click **Open in VSCode** — fires a `vscode://file/...` deep link.
-3. Edit, save. Interactable/item scripts hot-reload on next invocation; skill scripts need a server restart (see `ModularMudServer/AGENTS.md`).
+3. Edit, save. Interactable/item scripts hot-reload on next invocation; skill scripts need a server restart.
 4. Click **Validate** in admin to confirm syntax via `luac -p`.
 
-`MUD_SCRIPTS_PATH` env var overrides the default `../ModularMudServer/scripts`.
+`MUD_SCRIPTS_PATH` env var overrides the default `../game/scripts`.
 
 ## World content & feature authoring
 
@@ -184,9 +184,9 @@ World-builders ship features by *tuning*. If a feature can't be expressed as a r
 
 ### The proxy workflow (adding a feature)
 
-1. **Can this be pure behavior?** — yes -> write a Lua script in `ModularMudServer/scripts/`. Stop here.
+1. **Can this be pure behavior?** — yes -> write a Lua script in `game/scripts/`. Stop here.
 2. **Does it need per-entity variation?** — yes -> use `meta.*` in the entity's `components_json`. Lua reads via `get_meta(entity_id)`.
-3. **Will many entities share the same per-entity variation?** — register the key in `app/utils/metaKeys.ts`. MudAdmin renders a typed widget (`AdminMetaEditor`, embedded in `AdminComponentEditor`). The C++ mirror lives at `ModularMudServer/Include/Core/MetaRegistry.h` — same shape, hand-maintained; the two files must stay in sync (C++ falls back to defaults on mismatch, so drift silently changes behavior).
+3. **Will many entities share the same per-entity variation?** — register the key in `app/utils/metaKeys.ts`. MudAdmin renders a typed widget (`AdminMetaEditor`, embedded in `AdminComponentEditor`). The C++ mirror (`MetaRegistry.h` in the archived `cronix1000/ModularMudServer` repo) used to be hand-maintained in sync; the C# `MetaRegistry` is authoritative now.
 4. **Does it need a new game event?** — coder adds the hook to `ScriptEventBridge` + a C++ binding to publish it. Steps 2-3 then apply.
 5. **Does it need to be queried in SQL or admin reports?** — promote the `meta` key to a typed column or a first-class doc field. Migration in `migrate.ts`, backfill, remove the meta read.
 

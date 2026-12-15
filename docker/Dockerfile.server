@@ -37,7 +37,7 @@ RUN groupadd --system --gid 1001 mud \
 WORKDIR /mud
 
 COPY --from=builder /src/publish/           /mud/
-COPY ModularMudServer/scripts/              /mud/scripts/
+COPY game/scripts/                          /mud/scripts/
 
 COPY docker/entrypoint-server.sh /usr/local/bin/entrypoint-server.sh
 RUN chmod +x /usr/local/bin/entrypoint-server.sh \

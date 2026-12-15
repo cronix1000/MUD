@@ -1,7 +1,7 @@
 [project]
 name = "mud-gateway"
 version = "0.3.1"
-description = "Raw WebSocket <-> TCP relay for the ModularMudServer MUD"
+description = "Raw WebSocket <-> TCP relay for the MUD game server"
 requires-python = ">=3.12"
 dependencies = [
     "aiohttp>=3.10",

@@ -1,6 +1,6 @@
 # AGENTS.md - MudServer (C# port of ModularMudServer)
 
-Behaviour-preserving C# port of the C++23 game server in `ModularMudServer/`. The C++ server stays in production until the cutover. The plan, the C++-to-C# file map, the phase checklists and the known-issues log live in `docs/plans/csharp-server-migration.md` at the repo root. Read that first, then this file.
+The production game server. Behaviour-preserving port of the retired C++23 server in `ModularMudServer/` (archived; its history lives at `github.com/cronix1000/ModularMudServer`). The plan, the C++-to-C# file map, the phase checklists and the known-issues log live in `docs/plans/csharp-server-migration.md` at the repo root. Read that first, then this file.
 
 ## Workspace Identity
 
@@ -70,14 +70,14 @@ A `using` alias does not cross assemblies, so the test project carries its own c
 
 - `TelnetCodecTests` ports `ModularMudServer/tests/test_telnet_codec.cpp` case for case.
 - `RegistryTests`, `EventBusTests` and `TextHelperFunctionsTests` pin the ported semantics, including the quirks the port must keep (`"up"` parses to `Direction.North`, `&w` is reset).
-- `LuaScriptsTests` runs the real scripts from `ModularMudServer/scripts/` under NLua. It is skipped when that folder is absent, and the master-file tests change the working directory for the reason above.
+- `LuaScriptsTests` runs the real scripts from `game/scripts/` under NLua. It is skipped when that folder is absent, and the master-file tests change the working directory for the reason above.
 - Tests that need the database or the scripts are skipped, not failed, when the dependency is absent.
 - When a test needs a raw `0xFF` byte, build it as a byte array: in C#, `"\xFF"u8` encodes the character U+00FF as two bytes.
 
 ## Cross-Server Notes
 
 - The wire contract is unchanged. `MudClient`, `MudAdmin` and `mud-ws-gateway` are not modified; see `mud-ws-gateway/AGENTS.md` for the envelope protocol.
-- The Lua scripts stay in the submodule at `ModularMudServer/scripts/` until the cutover.
+- The Lua scripts live at `game/scripts/` in the outer repo (relocated from the archived C++ submodule).
 - Environment variables are the C++ server's: `MUD_DATABASE_URL`, `MUD_WORLD_SOURCE`, `MUD_ADMIN_TOKEN`, `MUD_ADMIN_PORT`, `MUD_SCRIPTS_PATH`. One addition arrives in Phase 3: `MUD_GAME_PORT` (default 27015, the port hardcoded in C++) so both servers can run side by side.
 - Never point the C# server at production during the port. Use `mud_beta`, and take a snapshot first.
 - See root `AGENTS.md` for project-wide rules.

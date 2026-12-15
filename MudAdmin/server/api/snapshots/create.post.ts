@@ -4,7 +4,7 @@ import { runPgDump } from '../../utils/migrate'
 
 function snapshotsDir(): string {
   const dir = process.env.MUD_SNAPSHOTS_DIR
-    ?? resolve(process.cwd(), '..', 'ModularMudServer', 'mud.db.snapshots')
+    ?? resolve(process.cwd(), '..', 'snapshots')
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
   return dir
 }

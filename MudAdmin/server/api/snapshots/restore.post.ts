@@ -4,7 +4,7 @@ import { runPgDump, restoreFromSql } from '../../utils/migrate'
 
 function snapshotsDir(): string {
   return process.env.MUD_SNAPSHOTS_DIR
-    ?? resolve(process.cwd(), '..', 'ModularMudServer', 'mud.db.snapshots')
+    ?? resolve(process.cwd(), '..', 'snapshots')
 }
 
 export default defineEventHandler(async (event) => {

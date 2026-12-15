@@ -13,7 +13,7 @@
 # Cutover: C# server (MudServer)
 
 The production `mud-server` container now runs the C# port (`MudServer/`)
-instead of the C++ server (`ModularMudServer/`). The image name, tag, compose
+instead of the retired C++ server. The image name, tag, compose
 service, ports, and env contract are unchanged, so CI, `docker-compose.yml`,
 `scripts/deploy-remote.sh`, and the gateway/admin wiring all work as before.
 Rollback is redeploying the previous image tag.
@@ -23,8 +23,7 @@ Rollback is redeploying the previous image tag.
 - `docker/Dockerfile.server` — two-stage .NET 10 image: `dotnet publish -c
   Release -r linux-x64 --self-contained false`, runtime on
   `mcr.microsoft.com/dotnet/runtime:10.0`. App at `/mud/MudServer`, Lua
-  scripts at `/mud/scripts` (copied from the `ModularMudServer` submodule,
-  same as before). Runs as uid 1001 (`mud`) behind the same
+  scripts at `/mud/scripts` (copied from `game/scripts/`). Runs as uid 1001 (`mud`) behind the same
   `entrypoint-server.sh` chown-then-gosu flow, tini as PID 1, healthcheck on
   the game port.
 - `.github/workflows/build.yml` — a `dotnet-test` job builds and tests
@@ -72,7 +71,9 @@ cd ~/MUD
 TAG=sha-<previous-commit> REGISTRY=ghcr.io/cronix1000 docker compose up -d mud-server
 ```
 
-The C++ submodule stays in the repo, so the old image remains rebuildable.
+The C++ source lives on at `github.com/cronix1000/ModularMudServer` (the
+submodule was removed after cutover); the old C++ image remains available
+in GHCR by its `sha-` tag.
 
 ## Database
 
@@ -87,8 +88,8 @@ before the first cutover deploy anyway.
 2. C# server:
 
    ```bat
-   cd ModularMudServer
-   set MUD_DATABASE_URL=<the mud_beta URL from ModularMudServer.vcxproj.user>
+   cd game
+   set MUD_DATABASE_URL=<the mud_beta URL from your Visual Studio debug environment>
    set MUD_GAME_PORT=27017
    ..\MudServer\src\MudServerin\Debug
 et10.0\MudServer.exe

@@ -134,7 +134,7 @@ async function submit() {
           class="w-full font-mono"
         />
         <span class="block text-dim mt-1">
-          Path under <span class="font-mono">ModularMudServer/scripts/</span>. When set, rooms are generated on first player entry (per <span class="font-mono">instance_scope</span> in rules) instead of loaded from <span class="font-mono">world_rooms</span>.
+          Path under <span class="font-mono">game/scripts/</span>. When set, rooms are generated on first player entry (per <span class="font-mono">instance_scope</span> in rules) instead of loaded from <span class="font-mono">world_rooms</span>.
         </span>
       </label>
 

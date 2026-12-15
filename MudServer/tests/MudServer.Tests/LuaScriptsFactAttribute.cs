@@ -8,7 +8,7 @@ public sealed class LuaScriptsFactAttribute : FactAttribute
     {
         if (FindServerDirectory() is null)
         {
-            Skip = "ModularMudServer/scripts was not found above the test directory";
+            Skip = "game/scripts was not found above the test directory";
         }
     }
 
@@ -17,7 +17,7 @@ public sealed class LuaScriptsFactAttribute : FactAttribute
         DirectoryInfo? directory = new(AppContext.BaseDirectory);
         while (directory is not null)
         {
-            string candidate = Path.Combine(directory.FullName, "ModularMudServer", "scripts", "master_file.lua");
+            string candidate = Path.Combine(directory.FullName, "game", "scripts", "master_file.lua");
             if (File.Exists(candidate))
             {
                 return Path.GetDirectoryName(Path.GetDirectoryName(candidate));

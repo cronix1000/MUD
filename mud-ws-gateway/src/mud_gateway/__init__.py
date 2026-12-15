@@ -1,4 +1,4 @@
-"""Raw WebSocket <-> TCP relay for the ModularMudServer MUD."""
+"""Raw WebSocket <-> TCP relay for the MUD game server."""
 
 from __future__ import annotations
 
