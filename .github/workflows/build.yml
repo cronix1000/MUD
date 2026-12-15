@@ -25,8 +25,27 @@ env:
   WS_URL: ${{ format('wss://{0}/ws', vars.PROD_DOMAIN) }}
 
 jobs:
+  dotnet-test:
+    name: dotnet test (MudServer)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        run: dotnet build MudServer/MudServer.sln -c Release
+
+      - name: Test
+        run: dotnet test MudServer/MudServer.sln -c Release --no-build
+
   docker:
     name: docker build (${{ matrix.image }})
+    needs: [dotnet-test]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

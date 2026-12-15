@@ -2,6 +2,8 @@
 # Keep build contexts small.
 
 **/node_modules
+**/bin
+**/obj
 **/dist
 **/.output
 **/.nuxt

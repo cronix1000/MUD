@@ -1,11 +1,109 @@
 # Deploy runbook
 
-> **Note:** This runbook is stale. The current deployment is documented in
-> [`AGENTS.md`](AGENTS.md). The deploys run on a single VPS hosting one
-> `docker-compose.yml` (no profiles). The `:prod` images built by
-> `.github/workflows/build.yml` are pulled and started by
-> `scripts/deploy-remote.sh`, invoked from `.github/workflows/deploy-prod.yml`
-> on every push to `main`. Beta profiles/hostnames/services no longer exist.
+> **Note:** The current deployment is documented in [`AGENTS.md`](AGENTS.md).
+> The deploys run on a single VPS hosting one `docker-compose.yml` (no
+> profiles). The `:prod` images built by `.github/workflows/build.yml` are
+> pulled and started by `scripts/deploy-remote.sh`, invoked from
+> `.github/workflows/deploy-prod.yml` on every push to `main`. Beta
+> profiles/hostnames/services no longer exist. The runbook below the
+> cutover section is historical.
+
+---
+
+# Cutover: C# server (MudServer)
+
+The production `mud-server` container now runs the C# port (`MudServer/`)
+instead of the C++ server (`ModularMudServer/`). The image name, tag, compose
+service, ports, and env contract are unchanged, so CI, `docker-compose.yml`,
+`scripts/deploy-remote.sh`, and the gateway/admin wiring all work as before.
+Rollback is redeploying the previous image tag.
+
+## What ships
+
+- `docker/Dockerfile.server` — two-stage .NET 10 image: `dotnet publish -c
+  Release -r linux-x64 --self-contained false`, runtime on
+  `mcr.microsoft.com/dotnet/runtime:10.0`. App at `/mud/MudServer`, Lua
+  scripts at `/mud/scripts` (copied from the `ModularMudServer` submodule,
+  same as before). Runs as uid 1001 (`mud`) behind the same
+  `entrypoint-server.sh` chown-then-gosu flow, tini as PID 1, healthcheck on
+  the game port.
+- `.github/workflows/build.yml` — a `dotnet-test` job builds and tests
+  `MudServer/MudServer.sln` and gates the four image builds. DB-backed tests
+  skip themselves (no database in CI), so the job needs no secrets.
+- `docker-compose.yml` — unchanged. `MUD_DATABASE_URL` still comes from
+  `docker/.env`; `PORT`/`MUD_GAME_PORT` default to 27015; admin console on
+  27016 when `MUD_ADMIN_TOKEN` is set.
+
+## Deploy (cutover)
+
+Unchanged — push to `main`: `build.yml` tests and pushes the images,
+`deploy-prod.yml` runs `scripts/deploy-remote.sh` over SSH (compose pull +
+up). Manual form:
+
+```bash
+ssh <host>
+cd ~/MUD
+TAG=prod REGISTRY=ghcr.io/cronix1000 docker compose pull mud-server
+TAG=prod REGISTRY=ghcr.io/cronix1000 docker compose up -d mud-server
+```
+
+## Post-deploy smoke
+
+```bash
+docker logs --tail=20 mud-server | grep "Connected (search_path="
+docker logs --tail=60 mud-server | grep "Registered .* skill verb"
+docker logs --tail=60 mud-server | grep "Database Loaded Successfully"
+```
+
+Boot expectations are identical to the C++ server: the same loader count
+lines (terrain, regions, items, mobs, interactables, skills, loot tables,
+factions), then `Server Started`. If the database is unreachable at boot the
+container exits with `FATAL: could not connect to MUD_DATABASE_URL at boot`
+(the C++ server crashed with a raw pqxx exception on the same failure);
+Docker's restart policy brings it back up once the database is reachable.
+
+## Rollback
+
+Every push to `main` leaves a `sha-<commit>` image tag in GHCR. Roll back by
+redeploying the previous tag:
+
+```bash
+cd ~/MUD
+TAG=sha-<previous-commit> REGISTRY=ghcr.io/cronix1000 docker compose up -d mud-server
+```
+
+The C++ submodule stays in the repo, so the old image remains rebuildable.
+
+## Database
+
+Same `MUD_DATABASE_URL`, same `world`/`players` schemas, same save format —
+the C# server reads rows the C++ server wrote and writes rows the C++ server
+can read (verified in Phases 2-3). Take a MudAdmin snapshot (`/snapshots`)
+before the first cutover deploy anyway.
+
+## Side-by-side testing (local, before cutover)
+
+1. C++ server: F5 from Visual Studio (port 27015), tunnel up.
+2. C# server:
+
+   ```bat
+   cd ModularMudServer
+   set MUD_DATABASE_URL=<the mud_beta URL from ModularMudServer.vcxproj.user>
+   set MUD_GAME_PORT=27017
+   ..\MudServer\src\MudServerin\Debug
+et10.0\MudServer.exe
+   ```
+
+3. Two gateways, one per port (`MUD_PORT=27015` / `MUD_PORT=27017`), two
+   browser tabs — the same account works on both; compare transcripts.
+4. Or the acceptance bot against either port:
+
+   ```bat
+   cd MudServer
+   dotnet run --project smoke\MudSmoke -- --port 27017 --user smoketest --pass smoketest
+   ```
+
+---
 
 Two production-grade Linux hosts. Each runs the **same** `docker-compose.yml`
 under a different profile (`prod` or `beta`). GitHub Actions builds the

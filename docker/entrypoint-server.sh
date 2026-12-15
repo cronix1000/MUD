@@ -21,4 +21,4 @@ if [ -d /mud ]; then
     chown -R mud:mud /mud
 fi
 
-exec gosu mud /mud/ModularMudServer
+exec gosu mud /mud/MudServer

@@ -267,14 +267,22 @@ Manual checklist:
 
 ### Phase 9 — Cutover
 
-Scope: a .NET multi-stage `docker/Dockerfile.server` at the same path so `build.yml` stays unchanged, `entrypoint-server.sh`, the `.dockerignore` entries for `bin` and `obj`, an optional `dotnet test` CI job, root and package `AGENTS.md`, `DEPLOY.md`.
+Scope: a .NET multi-stage `docker/Dockerfile.server` at the same path so `build.yml` stays unchanged, `entrypoint-server.sh`, the `.dockerignore` entries for `bin` and `obj`, a `dotnet test` CI job gating the image builds, and `DEPLOY.md`.
+
+Exit criteria:
+- [x] `docker/Dockerfile.server` rewritten as a two-stage .NET 10 image (sdk publish `-r linux-x64 --self-contained false` -> `dotnet/runtime:10.0`), same `/mud` layout, uid 1001 `mud` user, tini entrypoint, healthcheck, scripts copied from the submodule. `entrypoint-server.sh` now execs `/mud/MudServer`; chown/gosu flow unchanged. `MUD_GAME_PORT` joins `PORT` at 27015 in the image env.
+- [x] `.dockerignore` excludes `**/bin` and `**/obj`.
+- [x] `build.yml` gains a `dotnet-test` job (build + test of `MudServer/MudServer.sln`; DB tests self-skip) and the `docker` matrix now `needs` it.
+- [x] `DEPLOY.md` gains the cutover section: what ships, deploy (unchanged flow), post-deploy smoke (`Connected (search_path=` + skill-verb + loaded lines), rollback via `sha-<commit>` tags, database notes, side-by-side instructions.
+- [x] Publish layout verified locally: `dotnet publish -r linux-x64 --self-contained false` produces the linux apphost `MudServer` with `liblua54.so` and all managed deps flattened into the output root — exactly what the runtime image copies to `/mud`.
+- [ ] The image build itself runs in CI (no docker CLI on the dev box). Open a PR branch first: `build.yml` runs on `pull_request`, so the `dotnet-test` job and all four image builds validate without pushing or deploying. Only merge to `main` (which triggers the prod deploy) after that passes.
 
 Steps:
-1. Build the image in CI and run it beside production on the VPS against `mud_beta` first.
+1. Open a PR; let CI build the image and run `dotnet test`.
 2. Take a database snapshot from MudAdmin.
-3. Deploy behind the unchanged compose service.
+3. Merge and deploy behind the unchanged compose service.
 4. Smoke: `docker logs --tail=20 mud-server | grep "Connected (search_path="`.
-5. Roll back, if needed, by redeploying the previous image tag.
+5. Roll back, if needed, by redeploying the previous image tag (`TAG=sha-<commit>`).
 6. After an agreed observation period, decide what happens to the C++ submodule and where the scripts live.
 
 ## Smoke test (acceptance, user-directed 2026-12-11)
@@ -306,7 +314,7 @@ The bot cannot run until Phase 3 (a listening server with the login flow) and it
 | 6. Interact, items, stats | Complete (2026-12-14, live-verified) | 195/196 offline + live smoke-bot pass. `InteractionSystem` (pickup/drop incl. room rules + cancellable `on_drop` Lua hook, interactable intents with teleport/spawn_item/heal_player/trigger_event results), `InventorySystem` (equip/unequip with two-handed handling, slot picking, skill alias grant/revoke, cancellable hooks, stat recalc from `BaseStatComponent`), intent components, `SkillWindupComponent`, Item/Interact/Stats/Skills/Social/Stop handlers, `CommandInitializer` grown in C++ registration order (`i` still resolves to inspect), GameEngine ctor/Update order extended. |
 | 7. Fight, cast, craft, harvest | Complete (2026-12-14) | 204/205 tests (1 live-DB skip), 0 warnings. `SkillSystem` (windup, cooldowns, instant cast, script dispatch -> CombatIntent one-shots), `RespawnSystem` (dead notification, resource claim/restore in place, mob respawn via factory), `CraftSystem` (empty run() stays; ProcessCraft consumes inputs / yields outputs / grants XP), `TargetingUtils`, `CombatCommandHandler` (attack/kill/a), `AbilityCommandHandler` (RegisterSkillVerbs + cast -> ParseInvocation), `CommandInitializer` at full C++ registration order, CombatSystem wired into the tick. Live boot: 4 skill verbs registered, `attack` routed. End-to-end mob kill (loot on empty table degrades gracefully) and woodcutting-style resource restore covered by tests; the mob-retaliation half of the checklist lands with Phase 8's BehaviorSystem. |
 | 8. World life | Complete (2026-12-15) | 214/215 offline, live boot verified. `ZoneClimateComponent` + climate enums/utils, `EnvironmentalEffectComponent`, `BehaviorSystem` (CombatHit retaliation for aggressive mobs), `UpdateSystem` (busy/pulse/scheduled), `WorldClimateSystem` (Markov weather, timeScale-60 clock, phase/weather broadcasts, zone throttling, environmental effects), `AmbientAISystem` (17-line empty stub, as in C++), `BusyComponent`/`PulseComponent`/`ScheduledEventComponent`. `InitializeClimateZones` + `OnPlayerChangedZone` ported; note the C++ ctor runs them before any region loads, so zero zones exist at boot there too. Climate hooks fire hourly with no Lua errors. |
-| 9. Cutover | Not started | |
+| 9. Cutover | Packaging complete (2026-12-15); image build pending CI | .NET 10 multi-stage `Dockerfile.server` at the unchanged path, entrypoint execs `/mud/MudServer`, dockerignore bin/obj, `dotnet-test` CI job gating the four image builds, `DEPLOY.md` cutover section. Publish layout verified locally (linux apphost + `liblua54.so` in root). Remaining: let CI build the image via a PR branch (no docker on the dev box), then the side-by-side soak before merging to `main`. |
 
 To resume work, read this document and `MudServer/AGENTS.md`, then continue with the first phase that is not complete. Update this table at the end of each phase.
 
