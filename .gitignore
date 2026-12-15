@@ -34,4 +34,4 @@ __pycache__/
 *.db-wal
 *.db-shm
 *.sqlite
-data/
+data/snapshots/

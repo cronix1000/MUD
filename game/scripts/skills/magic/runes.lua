@@ -1,0 +1,136 @@
+Circle.ops = {
+    ["C"] = { op = "Calcination", aspect = "Heat", tier = 1 },
+    ["U"] = { op = "Creation", aspect = "Creation", tier = 1 },
+    ["D"] = { op = "Dissolution", aspect = "Dissolution", tier = 2 },
+    ["S"] = { op = "Seperation", aspect = "Seperation", tier = 2 },
+    ["X"] = { op = "Conjunction", aspect = "Conjunction", tier = 3 },
+    ["M"] = { op = "Death", aspect = "Death", tier = 3 },
+    ["T"] = { op = "Distillation", aspect = "Distillation", tier = 3 },
+    ["@"] = { op = "Anchor", aspect = "Anchor", tier = 4 },
+}
+
+Circle.trees = {
+    calcination = {
+        display_name = "Calcination",
+        color = "red",
+        ansi = "&R",
+        skill = "calcification",
+        tiers = {
+            { level = 1, symbols = { "C", "U" }, max_len = 2, casts_to_learn = 3 },
+            { level = 2, symbols = { "D" },      max_len = 3, casts_to_learn = 4 },
+            { level = 4, symbols = { "S" },      max_len = 3, casts_to_learn = 4 },
+            { level = 1, skill = "runic", symbols = { "@" }, max_len = 4, casts_to_learn = 4 },
+        },
+        disciplines = {
+            cast = { skill = "casting", min_level = 1, xp = 3 },
+            inscribe = { skill = "runic", min_level = 1, xp = 5 },
+        },
+        spells = {
+            ["C"] = {
+                name = "Calcinate",
+                target_mode = "self",
+                mana = 2,
+                cast_msg = "You hold your palms wide. Heat gathers in them, burning off what clings - dust, grime, weakness. For a breath you are cleaner than you have ever been.",
+                room_msg = "%s holds their palms wide, and the air above them shimmers with heat.",
+                xp = 4,
+            },
+            ["U"] = {
+                name = "Minor Creation",
+                target_mode = "self",
+                mana = 2,
+                cast_msg = "You speak the shape of a thing that is not, and a handful of pale motes congeals in the air before you, hovering like lazy fireflies.",
+                room_msg = "%s traces a small shape in the air, and pale motes of light congeal around their fingers.",
+                xp = 4,
+            },
+            ["CU"] = {
+                name = "Force Hand",
+                target_mode = "enemy",
+                damageType = "Heat",
+                verb = "slam",
+                magnitude = 1.1,
+                mana = 5,
+                cast_msg = "Heat floods down your arm and pours into a shape only you can see - a broad, shimmering hand hanging in the air. You close your fist and send it flying.",
+                room_msg = "%s's arm blurs with heat, and an unseen hand hurls itself across the room.",
+                hit_msg = "A vast unseen hand slams into you, driving the wind from your lungs.",
+                xp = 8,
+            },
+            ["UC"] = {
+                name = "Emberwrought",
+                target_mode = "enemy",
+                damageType = "Heat",
+                verb = "scorch",
+                magnitude = 0.9,
+                mana = 4,
+                cast_msg = "You call something into being and immediately give it to the fire - a jagged lattice of glowing cinders hangs in the air, then hurls itself at your enemy.",
+                room_msg = "%s conjures a lattice of glowing cinders and flings it across the room.",
+                hit_msg = "A lattice of burning cinders wraps around you, searing before it crumbles.",
+                xp = 8,
+            },
+        },
+        generic_spell = {
+            name = "Unshaped Working",
+            target_mode = "enemy",
+            base_magnitude = 0.5,
+            magnitude_step = 0.25,
+            mana_per_symbol = 3,
+        },
+        backfire = {
+            unknown = {
+                mana = 1,
+                msg = "The working dissolves before it forms.",
+                room_msg = "%s gestures at the air, and nothing answers.",
+            },
+            locked = {
+                mana = 1,
+                msg = "You reach for '%s' and feel the tree lean away from you. That symbol is not yours yet.",
+                room_msg = "%s stumbles through an incantation that refuses to settle.",
+            },
+            too_long = {
+                mana = 3,
+                hp = 2,
+                msg = "The pattern runs past your control and snaps back through you.",
+                room_msg = "%s's incantation splutters and bites them back.",
+            },
+            latent = {
+                mana = 1,
+                msg = "The tree is silent. Something is written here, but it has not woken.",
+                room_msg = "%s frowns at a working that will not take shape.",
+            },
+            no_target = {
+                mana = 0,
+                msg = "The working needs somewhere to land. Cast it at someone.",
+                room_msg = "",
+            },
+            undisciplined = {
+                mana = 0,
+                msg = "Your %s discipline is undeveloped - the working slips your grasp.",
+                room_msg = "%s fumbles a working that refuses to hold shape.",
+            },
+        },
+        hints = {
+            unknown = "the silence is total - this symbol means nothing in this tree",
+            unknown_partial = "the shape almost held - you are close",
+            locked = "this symbol exists, but your Calcination has not earned it",
+            too_long = "you reached for more symbols than your skill can hold",
+        },
+        weave = {
+            window = 10,
+            repeat_multiplier = 1.6,
+            aspect_multiplier = 1.25,
+            harmonic_window = 6,
+            harmonic_multiplier = 1.8,
+        },
+        repetition = {
+            multiplier = 1.4,
+            mana_step = 1.0,
+        },
+        ascendant = {
+            multiplier = 1.25,
+            rotation_seconds = 3600,
+        },
+        sigil = {
+            charges = 3,
+            inscribe_cost_multiplier = 1.5,
+        },
+    },
+}
