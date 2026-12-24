@@ -32,6 +32,9 @@ public interface IDatabase : IDisposable
     JsonNode LoadFactions(string worldId);
     JsonNode LoadShopKeepers(string worldId);
 
+    // Release bookkeeping (_meta._releases); null when no release has been recorded.
+    (int version, string note)? LoadWorldVersion();
+
     int GetFactionStanding(int playerID, string factionId);
     bool SetFactionStanding(int playerID, string factionId, int value);
 

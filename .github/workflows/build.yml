@@ -23,6 +23,7 @@ env:
   IMAGE_OWNER: ${{ github.repository_owner }}
   BRANCH: ${{ github.event_name == 'workflow_call' && inputs.ref || github.ref_name }}
   WS_URL: ${{ format('wss://{0}/ws', vars.PROD_DOMAIN) }}
+  WS_URL_BETA: ${{ format('wss://{0}/ws', vars.BETA_DOMAIN || 'tower-mud-beta.unlrealities.ca') }}
 
 jobs:
   dotnet-test:
@@ -61,6 +62,9 @@ jobs:
             dockerfile: docker/Dockerfile.web
             platforms: linux/amd64
           - image: client
+            dockerfile: docker/Dockerfile.web
+            platforms: linux/amd64
+          - image: client-beta
             dockerfile: docker/Dockerfile.web
             platforms: linux/amd64
     steps:
@@ -125,6 +129,7 @@ jobs:
             type=sha,prefix=sha-
             type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value=prod,enable={{is_default_branch}}
+            type=raw,value=beta,enable={{is_default_branch}}
 
       - name: Build and push
         uses: docker/build-push-action@v6
@@ -138,6 +143,7 @@ jobs:
           build-args: |
             APP=${{ matrix.image == 'admin' && 'MudAdmin' || 'mudclient' }}
             ${{ matrix.image == 'client' && format('WS_URL={0}', env.WS_URL) || '' }}
+            ${{ matrix.image == 'client-beta' && format('WS_URL={0}', env.WS_URL_BETA) || '' }}
             CACHEBUST=${{ github.run_id }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

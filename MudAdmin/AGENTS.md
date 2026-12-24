@@ -38,7 +38,7 @@ The admin uses a retro **Windows 95** aesthetic. All of it lives in `app/Assets/
 - **Controls**: bare `input/select/textarea/button` are auto-styled; `button` gets the raised look, `.btn-primary` the black outline, `.btn-compact`/`.btn-link`/`.btn-danger`/`.btn-flat` are modifiers, `.is-toggled` is the pressed state, `is-invalid` marks bad fields. Prefer `UiButton` over raw `<button>` except in dense toolbars.
 - **Surfaces**: `.panel`/`fieldset` (raised, with `legend`), `.raised` tiles, `.term` (mono on white, for JSON/terminal text), `.listview-box > table.listview` (Explorer-style grid), `.tree*` (sidebar tree), `.grid-table`, `.tab`/`.tabpane` (notebook tabs), `.notice` (+ `-error/-warn/-ok`), `.badge`, `.chip`, `.toolbar` (+ `.toolbar-sticky`), `.divider`, `.tile` (dashboard tiles), `.tile-chip` (painter tile palette).
 - **Text colours**: `text-dim`, `text-navy`, `text-link`, `text-error`, `text-purple`; fonts: `font-ui` (Pixelated MS Sans Serif for chrome — the Win95 look), `font-mono` (Consolas) for data.
-- Pixel-art SVG icons: `UiIcon` (16px: computer, chart, globe, folder, folderOpen, tree, document, map, palette, script, database, floppy, terminal, grid, gear, lock; 32px: error, warning, info, question, key). No icon libraries, no emojis.
+- Pixel-art SVG icons: `UiIcon` (16px: computer, chart, globe, folder, folderOpen, tree, document, map, palette, script, database, floppy, terminal, grid, gear, box, lock; 32px: error, warning, info, question, key). No icon libraries, no emojis.
 
 ## Routing
 
@@ -50,6 +50,7 @@ Live pages:
 - `/` — dashboard: player_/world_ table link grid (from `/api/tables`).
 - `/overview` — stat cards + regions (`/api/overview/stats`, `/api/entities/region`).
 - `/users` — account management (list, create, change password/email, admin flag, delete).
+- `/release` — staged content releases: diff beta vs prod, Sync beta from prod, Release to prod (version bump in `_meta._releases`). Only functional when `MUD_DATABASE_URL_PROD` is set (the beta admin; see "Releases" below).
 - `/world/regions` — region cards + inline create (`POST /api/entities/region`).
 - `/world/regions/{world}::{region}/map` — auto-laid-out room grid with mini layout previews, per-cell room creation, Export SVG.
 - `/entities/{type}` — entity list page for all schema types (search/sort/paginate/duplicate/delete/bulk); terrain renders the palette view.
@@ -93,6 +94,16 @@ All static world content lives in `world.entities (entity_type, entity_id, doc J
 - **Scripts API** — `GET /api/scripts/list?type=` accepts `room | quest | interactable | mob | system | skills | items | region` (plural dirs are mapped); `GET /api/scripts/root`; `POST /api/scripts/validate` (`luac -p`, path via `LUAC_PATH`).
 - **Tables API** — `server/api/tables/*` for the generic raw-table browser. `ALLOWED_TABLES` in `server/utils/db.ts` is **player tables only**: `player_players`, `player_items`, `player_known_recipes`, `player_faction_standing`, `player_mail`, `player_board_post`. World content does NOT go through this path anymore — it goes through the entities API. Column metadata (incl. FK introspection for the create modal's ref selects) comes from Postgres `information_schema`; the old hand-maintained `app/utils/column-refs.ts` was deleted. `GET [table]` does the search server-side (`q` matches any column, ILIKE with `\ % _` escaped) plus ordered paging (`total` in the response); `GET [table]/[id]` fetches one row. Tables with a composite primary key need a spec in both `composite-key.ts` copies (`player_faction_standing` has one: `player_id::faction_id`); tables with **no** primary key (`player_known_recipes`) are listed read-only — the page shows a notice and hides New row/Edit/Delete. The sign-in cookie `mud_admin_session` is **not** sent to the C++ admin console token check — keep that token flow separate.
 - Pool connects via `MUD_DATABASE_URL` and sets `search_path TO world, players, _meta, public` per client.
+- **Release API** — `server/api/release/*` (`status` GET, `run` POST, `sync` POST) + `server/utils/release.ts`. Session-gated like every other `/api` route. `run` records the signed-in admin as `released_by`.
+
+## Releases
+
+The `/release` page ships beta world content to production. It only works when `MUD_DATABASE_URL_PROD` (the production database URL) is set — the deployed beta admin gets it from compose; local dev can set it in `MudAdmin/.env` (both DBs are reachable over the SSH tunnel on `127.0.0.1:5432`).
+
+- **Status** — latest release + history from prod's `_meta._releases` (migration 32), pending prod migrations, and an entity diff (per-row `md5(parent_id || doc)` hashes of `world.entities` on both sides) shown as new/changed/removed counts.
+- **Release** — `runRelease()` in `server/utils/release.ts`: `pg_dump`s prod's `world` + `_meta` schemas to `mud.snap.pre-release.{ISO}.sql` first (visible on `/snapshots`), applies pending migrations to beta then prod (via `runMigrationsOn(client)`), then in one prod transaction replaces every `world.entities` row with beta's and inserts the next `_meta._releases` version (auto-increment + optional note, mirrored into beta). **Player data (`players.*`) is never touched, and the prod server is not restarted** — the game reads content at boot, so go live by restarting prod from its own admin's `/console`.
+- **Sync beta from prod** — same core reversed: backs up beta, replaces beta's entities with prod's, copies prod's release rows in. Discards unreleased beta edits.
+- Release history/versions are per-database in `_meta._releases`; the C# server logs the version at boot (`[FactoryManager] World content version: N`) and reports it on admin console `status`.
 
 ## Login & accounts
 
@@ -154,7 +165,7 @@ The sidebar (`app/layouts/admin.vue`) groups:
 - **World** — Overview, Regions, Terrain palette, Scripts
 - **Content** — every `ENTITY_SCHEMAS` type in `CONTENT_ORDER` -> `/entities/{type}`
 - **World tree** — `AdminWorldTree` (nested Regions > Zones > Rooms from `/api/nav/tree.get.ts`, which reads `world.entities`)
-- **System** — Users, Migrations, Snapshots, Server console, and the player tables list (from `/api/tables`, filtered `player_*`) -> `/{table}`
+- **System** — Users, Release, Migrations, Snapshots, Server console, and the player tables list (from `/api/tables`, filtered `player_*`) -> `/{table}`
 
 The status bar shows the page status text (left), the signed-in account + Log off (middle), and the DB connection state (right). New pages should add themselves to the sidebar if they belong in one of these groups.
 

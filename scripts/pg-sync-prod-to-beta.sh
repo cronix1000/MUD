@@ -2,6 +2,10 @@
 #
 # scripts/pg-sync-prod-to-beta.sh — mirror prod's world schema into beta.
 #
+# SUPERSEDED: use the beta admin's /release page ("Sync beta from prod"
+# button, server/utils/release.ts), which does the same job in-process.
+# This script remains for offline/emergency use.
+#
 # Usage:
 #   MUD_PG_URL_PROD=postgresql://… ./scripts/pg-sync-prod-to-beta.sh
 #

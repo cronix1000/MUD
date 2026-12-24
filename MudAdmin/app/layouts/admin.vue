@@ -94,6 +94,7 @@ const contentItems = computed<NavItem[]>(() => {
 
 const systemItems = computed<NavItem[]>(() => [
   { label: 'Users', to: '/users', icon: 'lock', match: () => at('/users') },
+  { label: 'Release', to: '/release', icon: 'box', match: () => at('/release') },
   { label: 'Migrations', to: '/_migrate', icon: 'database', match: () => at('/_migrate') },
   { label: 'Snapshots', to: '/snapshots', icon: 'floppy', match: () => at('/snapshots') },
   { label: 'Server console', to: '/console', icon: 'terminal', match: () => at('/console') },
@@ -122,6 +123,7 @@ const pageTitle = computed(() => {
     overview: 'Overview',
     users: 'Users',
     scripts: 'Scripts',
+    release: 'Release',
     snapshots: 'Snapshots',
     console: 'Server console',
     _migrate: 'Migrations',

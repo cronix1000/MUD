@@ -1,14 +1,16 @@
-# docker-compose for the MUD. Single profile:
+# docker-compose for the MUD.
 #
-#   docker compose up -d
+#   docker compose up -d                    # production stack (:prod images)
+#   docker compose --profile beta up -d     # + beta stack (:beta images, mud_beta DB)
 #
 # Build and push images with the build workflow on push to main:
-# images are tagged :prod and pulled by this compose file by default.
+# images are tagged :prod and :beta and pulled by this compose file.
 #
 # Postgres: this stack assumes an existing Postgres reachable on the
-# `mud-net` docker network. The MUD containers connect via
-# MUD_DATABASE_URL. The bundled Postgres compose at docker/postgresql/
-# is kept for local dev but is no longer included in prod deploys.
+# `mud-net` (prod) and `mud-net-beta` (beta) docker networks. The MUD
+# containers connect via MUD_DATABASE_URL. The bundled Postgres compose
+# at docker/postgresql/ is kept for local dev but is no longer included
+# in prod deploys.
 
 name: mud
 
@@ -33,10 +35,13 @@ volumes:
   caddy-data:
   caddy-config:
   mud-admin-snapshots:
+  mud-admin-beta-snapshots:
 
 networks:
   mud-net:
     name: mud-net
+  mud-net-beta:
+    name: mud-net-beta
 
 services:
 
@@ -124,3 +129,88 @@ services:
       - caddy-config:/config
     networks:
       - mud-net
+      - mud-net-beta
+
+  # ------------------------------------------------------------------
+  # Beta stack (docker compose --profile beta up -d). Content editing
+  # and playtesting surface: runs the newest :beta images against the
+  # mud_beta database. Promote content to production from the beta
+  # admin's /release page (world.entities + _meta only; player data
+  # never moves between databases).
+  # ------------------------------------------------------------------
+
+  mud-server-beta:
+    <<: *server-base
+    image: ${REGISTRY:-ghcr.io/cronix1000}/mud-server:beta
+    container_name: mud-server-beta
+    hostname: mud-server-beta
+    profiles: [beta]
+    environment:
+      MUD_DATABASE_URL: ${MUD_DATABASE_URL_BETA:-}
+      MUD_WORLD_SOURCE: entities
+      PORT: 27015
+      MUD_ADMIN_TOKEN: ${MUD_ADMIN_TOKEN:-}
+      MUD_ADMIN_PORT: 27016
+      TZ: ${TZ:-UTC}
+    networks:
+      - mud-net-beta
+    expose:
+      - "27015"
+      - "27016"
+
+  mud-gateway-beta:
+    <<: *gateway-base
+    image: ${REGISTRY:-ghcr.io/cronix1000}/mud-gateway:beta
+    container_name: mud-gateway-beta
+    hostname: mud-gateway-beta
+    profiles: [beta]
+    environment:
+      MUD_HOST: mud-server-beta
+      MUD_PORT: 27015
+      WS_HOST: 0.0.0.0
+      WS_PORT: 8443
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      IDLE_TIMEOUT_S: ${IDLE_TIMEOUT_S:-1800}
+    networks:
+      - mud-net-beta
+    ports:
+      - "${GATEWAY_PORT_BETA:-8444}:8443"
+
+  mud-admin-beta:
+    image: ${REGISTRY:-ghcr.io/cronix1000}/mud-admin:beta
+    container_name: mud-admin-beta
+    hostname: mud-admin-beta
+    restart: unless-stopped
+    profiles: [beta]
+    environment:
+      MUD_DATABASE_URL: ${MUD_DATABASE_URL_BETA:-}
+      MUD_DATABASE_URL_PROD: ${MUD_DATABASE_URL:?MUD_DATABASE_URL must be set in .env}
+      MUD_SNAPSHOTS_DIR: /srv/app/mud.db.snapshots
+      MUD_ADMIN_TOKEN: ${MUD_ADMIN_TOKEN:-}
+      MUD_ADMIN_SESSION_SECRET: ${MUD_ADMIN_SESSION_SECRET:-}
+      MUD_ADMIN_SESSION_HOURS: ${MUD_ADMIN_SESSION_HOURS:-12}
+      MUD_CONSOLE_HOST: mud-server-beta
+      MUD_CONSOLE_PORT: 27016
+      HOST: 0.0.0.0
+      PORT: 3000
+    volumes:
+      - mud-admin-beta-snapshots:/srv/app/mud.db.snapshots
+    networks:
+      - mud-net-beta
+    expose:
+      - "3000"
+
+  mud-client-beta:
+    image: ${REGISTRY:-ghcr.io/cronix1000}/mud-client-beta:beta
+    container_name: mud-client-beta
+    hostname: mud-client-beta
+    restart: unless-stopped
+    profiles: [beta]
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3001
+      MUD_DATABASE_URL: ${MUD_DATABASE_URL_BETA:-}
+    networks:
+      - mud-net-beta
+    expose:
+      - "3001"

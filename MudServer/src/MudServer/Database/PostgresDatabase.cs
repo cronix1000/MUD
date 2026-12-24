@@ -799,6 +799,25 @@ public sealed class PostgresDatabase : IDatabase
         return @out;
     }
 
+    public (int version, string note)? LoadWorldVersion()
+    {
+        if (conn is null)
+            return null;
+        try
+        {
+            NpgsqlCommand cmd = Command(
+                "SELECT version, COALESCE(note, '') FROM _meta._releases ORDER BY id DESC LIMIT 1");
+            using NpgsqlDataReader reader = cmd.ExecuteReader();
+            if (reader.Read())
+                return (reader.GetInt32(0), reader.GetString(1));
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"[Postgres] LoadWorldVersion failed: {e.Message}");
+        }
+        return null;
+    }
+
     public int GetFactionStanding(int playerID, string factionId)
     {
         if (conn is null)

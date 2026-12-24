@@ -147,10 +147,14 @@ internal static class Program
         else if (command == "status")
         {
             long upMs = Environment.TickCount64 - startMs;
+            string worldLine = ctx.worldVersion > 0
+                ? $"world version: v{ctx.worldVersion}" + (ctx.worldNote.Length > 0 ? $" ({ctx.worldNote})" : "")
+                : "world version: (unreleased)";
             output = $"uptime: {upMs / 86400000}d {(upMs / 3600000) % 24}h {(upMs / 60000) % 60}m {(upMs / 1000) % 60}s\n" +
                      $"sessions: {engine.sessions.Count}\n" +
                      $"input queue: {engine.inputQueue.Size()}\n" +
-                     $"game time: {(double)engine.time:F1}";
+                     $"game time: {(double)engine.time:F1}\n" +
+                     worldLine;
         }
         else if (command == "players")
         {

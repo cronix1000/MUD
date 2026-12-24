@@ -34,3 +34,38 @@ https://tower-admin.unlrealities.ca {
         }
     }
 }
+
+# ----- beta client -----
+# Upstreams only exist while the beta stack runs
+# (docker compose --profile beta up -d); until then these sites return 502.
+https://tower-mud-beta.unlrealities.ca {
+    encode zstd gzip
+
+    handle /ws* {
+        reverse_proxy mud-gateway-beta:8443 {
+            header_up Host {host}
+            header_up X-Forwarded-Proto https
+        }
+    }
+
+    handle {
+        reverse_proxy mud-client-beta:3001 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-Proto https
+        }
+    }
+}
+
+# ----- beta admin -----
+https://tower-admin-beta.unlrealities.ca {
+    encode zstd gzip
+
+    handle {
+        reverse_proxy mud-admin-beta:3000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-Proto https
+        }
+    }
+}

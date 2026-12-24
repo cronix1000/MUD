@@ -1,12 +1,52 @@
 # Deploy runbook
 
 > **Note:** The current deployment is documented in [`AGENTS.md`](AGENTS.md).
-> The deploys run on a single VPS hosting one `docker-compose.yml` (no
-> profiles). The `:prod` images built by `.github/workflows/build.yml` are
-> pulled and started by `scripts/deploy-remote.sh`, invoked from
-> `.github/workflows/deploy-prod.yml` on every push to `main`. Beta
-> profiles/hostnames/services no longer exist. The runbook below the
-> cutover section is historical.
+> The deploys run on a single VPS hosting one `docker-compose.yml`. The
+> `:prod` images built by `.github/workflows/build.yml` are pulled and
+> started by `scripts/deploy-remote.sh`, invoked from
+> `.github/workflows/deploy-prod.yml` on every push to `main`. Pushes to
+> `main` also tag `:beta`; when `MUD_DATABASE_URL_BETA` is set in
+> `docker/.env`, the deploy refreshes the beta stack (`--profile beta`) on
+> the same host. The runbook below the cutover section is historical.
+
+## Beta stack (first bring-up)
+
+The beta stack is the content-editing and playtesting surface: the newest
+`:beta` images against the `mud_beta` database, on two extra hostnames.
+
+One-time setup on the VPS:
+
+1. **Postgres network** — the `~/postgre` compose must attach the postgres
+   service to `mud-net-beta` (it already attaches `mud-net`):
+   `cd ~/postgre`, add `mud-net-beta` to the service's `networks`, then
+   `docker compose up -d postgres` and verify with
+   `docker network inspect mud-net-beta`.
+2. **Env** — in `~/MUD/.env` set `MUD_DATABASE_URL_BETA=postgresql://mud_beta:<pw>@mud-postgres:5432/mud_beta`.
+3. **DNS** — add A/AAAA records for `tower-mud-beta.unlrealities.ca` and
+   `tower-admin-beta.unlrealities.ca` pointing at the VPS (Caddy issues
+   certs on first request).
+4. **Deploy** — the next push to `main` (or a manual
+   `TAG=prod REGISTRY=ghcr.io/cronix1000 docker compose --profile beta up -d`)
+   brings up `mud-server-beta`, `mud-gateway-beta`, `mud-admin-beta`,
+   `mud-client-beta`.
+
+Then bootstrap beta content from the beta admin:
+
+1. Open `https://tower-admin-beta.unlrealities.ca` — first-run setup creates
+   the first admin (accounts live in `mud_beta`'s `players.users`, separate
+   from prod).
+2. Visit `/_migrate` and run pending migrations on beta.
+3. Visit `/release` and click **Sync beta from prod** — beta's
+   `world.entities` now mirrors production.
+4. Edit and playtest; when ready, click **Release to prod** (content +
+   version bump; a `mud.snap.pre-release.*` backup lands on the beta
+   admin's snapshots volume).
+5. Go live: restart `mud-server` from the **prod** admin's `/console`.
+   Verify with `docker logs mud-server | grep "World content version"`.
+
+Rollback for a bad release: restore the `mud.snap.pre-release.*` snapshot
+from the prod admin's `/snapshots` page (snapshots live on the prod
+admin's volume), then restart the prod server again.
 
 ---
 

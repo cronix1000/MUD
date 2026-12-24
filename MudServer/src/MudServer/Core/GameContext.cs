@@ -12,4 +12,6 @@ public sealed class GameContext
     public Utils.EntityResolver? entityFind;
     public Commands.CommandRegistry? commandRegistry;
     public Systems.CombatSystem? combatSystem;
+    public int worldVersion;
+    public string worldNote = "";
 }

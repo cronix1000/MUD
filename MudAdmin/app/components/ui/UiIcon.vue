@@ -24,6 +24,7 @@ const ICONS: Record<string, [number, string]> = {
   terminal: [16, `<path fill="#c0c0c0" stroke="#000000" d="M1.5 2.5h13v10h-13z"/><path fill="#000000" d="M2.5 3.5h11v8h-11z"/><path fill="#ffffff" d="M4 5h2v1H4zM4 6h1v2H4zM4 8h2v1H4zM7 5h1v1H7zM7 7h1v1H7zM9 8h3v1H9z"/><path fill="#808080" d="M6 13h4v1H6zM4 14h8v1H4z"/>`],
   grid: [16, `<path fill="#ffffff" stroke="#000000" d="M1.5 2.5h13v11h-13z"/><path fill="#000080" d="M2 3h12v3H2z"/><path fill="none" stroke="#808080" d="M1.5 9.5h13M5.5 3v10M9.5 3v10"/>`],
   gear: [16, `<path fill="#c0c0c0" stroke="#000000" d="M7 1h2v2H7zM7 13h2v2H7zM1 7h2v2H1zM13 7h2v2h-2z"/><circle cx="8" cy="8" r="4.5" fill="#c0c0c0" stroke="#000000"/><circle cx="8" cy="8" r="1.5" fill="#ffffff" stroke="#000000"/>`],
+  box: [16, `<path fill="#ffff00" stroke="#000000" d="M1.5 6L8 2.5 14.5 6 8 9.5z"/><path fill="#c0c0c0" stroke="#000000" d="M1.5 6l6.5 3.5v4L1.5 10z"/><path fill="#808080" stroke="#000000" d="M14.5 6L8 9.5v4l6.5-3.5z"/>`],
   close: [8, `<path d="M1 1l6 6M7 1L1 7" stroke="#ffffff" stroke-width="2" transform="translate(0 1)"/><path d="M1 1l6 6M7 1L1 7" stroke="#000000" stroke-width="1.5"/>`],
   error: [32, `<circle cx="16" cy="16" r="14" fill="#ff0000" stroke="#000000"/><path d="M9 9l14 14M23 9L9 23" stroke="#ffffff" stroke-width="4"/>`],
   warning: [32, `<path d="M16 2l14.5 27h-29z" fill="#ffff00" stroke="#000000"/><rect x="14.5" y="11" width="3" height="10" fill="#000000"/><rect x="14.5" y="24" width="3" height="3" fill="#000000"/>`],

@@ -33,14 +33,16 @@ The Lua game content scripts live at `game/scripts/` (relocated from the submodu
 | Build server      | `dotnet build MudServer/MudServer.sln` |
 | Test C# server    | `dotnet test MudServer/MudServer.sln`  |
 | Bring up Postgres | `docker compose -f docker/postgresql/docker-compose.yml up -d postgres` |
-| Deploy prod       | push to `main`; CI builds `:prod` images, `scripts/deploy-remote.sh` runs on the VPS |
+| Deploy prod       | push to `main`; CI builds `:prod` + `:beta` images, `scripts/deploy-remote.sh` runs on the VPS |
 
-Pushing to `main` triggers `.github/workflows/build.yml` (builds four images, tags them `:prod`, pushes to GHCR) and then `.github/workflows/deploy-prod.yml` (calls `scripts/deploy-remote.sh` over SSH). The host Caddy serves two hostnames from `:443`/`:80`:
+Pushing to `main` triggers `.github/workflows/build.yml` (builds five images, tags them `:prod` and `:beta`, pushes to GHCR) and then `.github/workflows/deploy-prod.yml` (calls `scripts/deploy-remote.sh` over SSH). The host Caddy serves four hostnames from `:443`/`:80`:
 
-- `tower-mud.unlrealities.ca`   → `MudClient`
-- `tower-admin.unlrealities.ca` → `MudAdmin`
+- `tower-mud.unlrealities.ca`        → `MudClient` (prod)
+- `tower-admin.unlrealities.ca`      → `MudAdmin` (prod)
+- `tower-mud-beta.unlrealities.ca`   → `MudClient` (beta stack, `--profile beta`)
+- `tower-admin-beta.unlrealities.ca` → `MudAdmin` (beta stack, `--profile beta`)
 
-Each app sits at the root of its own origin — no URL prefix, no `baseURL`, no `buildAssetsDir` hack. Add both admin hostnames as DNS A/AAAA records pointing at the VPS. Caddy auto-issues Let's Encrypt certs on first request.
+Each app sits at the root of its own origin — no URL prefix, no `baseURL`, no `buildAssetsDir` hack. Add all hostnames as DNS A/AAAA records pointing at the VPS. Caddy auto-issues Let's Encrypt certs on first request.
 
 `MudAdmin` has no `typecheck` script — its `npm run build` is the canonical compile + typecheck gate. Run `npm run build:admin` from the repo root.
 
@@ -99,6 +101,19 @@ Local development reaches the VPS Postgres through an SSH tunnel (host loopback 
 
 1. The server issues `SET search_path TO world, players, _meta, public` itself on every connect (`MudServer/src/MudServer/Database/PostgresDatabase.cs`). MudAdmin's pool does the same on each new client (`MudAdmin/server/utils/db.ts`). The role default is set by `docker/postgresql/init/00-bootstrap.sh` for fresh volumes and `01-search-path.sh` for existing ones. **None of the three need URL `?options=...`**. Note: when both URL options and the server/admin `SET` are present, the per-session URL option wins — so URLs should NOT include `?options=-c%20search_path=...`.
 2. Each database has its own role: use the `mud_beta` role against `mud_beta` and the `mud_prod` role against `mud_prod` — `mud_prod` authenticates against `mud_beta` but has no schema grants there, so every loader silently returns 0 rows.
+
+### Beta stack & content releases
+
+Two databases, two stacks, one Postgres. **Prod** runs the `:prod` images against `mud_prod`; **beta** (compose `--profile beta`, gated on `MUD_DATABASE_URL_BETA` in `docker/.env`) runs the newest `:beta` images against `mud_beta`. Beta is the worldbuilding and playtesting surface — test characters live in `mud_beta` and can never affect prod players.
+
+Content ships through the staged release flow (`MudAdmin/server/utils/release.ts`, the beta admin's `/release` page):
+
+1. **Sync beta from prod** — copies `world.entities` prod→beta so beta starts from live content.
+2. **Edit + test on beta** — worldbuild on `tower-admin-beta` (or localhost admin over the tunnel), playtest on `tower-mud-beta`.
+3. **Release** — promotes every beta entity into prod (`world.entities` only, in one transaction), applies pending migrations to both DBs, takes a `mud.snap.pre-release.*.sql` backup first, and bumps the game version in `_meta._releases` (auto-increment + note; the row is mirrored into beta).
+4. **Go live** — the prod server reads content at boot only, so restart it from the prod admin's `/console` when ready. Boot log shows `[FactoryManager] World content version: N`; admin `status` reports it too.
+
+Player data (`players.*` schema) never crosses between databases in either direction. Rollback = restore the pre-release snapshot from `/snapshots` on the prod admin. `scripts/pg-sync-prod-to-beta.sh` is superseded by the Sync button.
 
 ## World content — document model (world.entities)
 

@@ -62,6 +62,16 @@ TAG="$TAG" REGISTRY="$REGISTRY" docker compose up -d --remove-orphans
 echo "[deploy] force-recreate web containers (ensure newest :prod image is active)"
 TAG="$TAG" REGISTRY="$REGISTRY" docker compose up -d --force-recreate --no-deps mud-admin mud-client
 
+if [[ -n "${MUD_DATABASE_URL_BETA:-}" ]]; then
+  echo "[deploy] pull beta images"
+  TAG="$TAG" REGISTRY="$REGISTRY" docker compose --profile beta pull --ignore-pull-failures
+
+  echo "[deploy] bring beta stack up"
+  TAG="$TAG" REGISTRY="$REGISTRY" docker compose --profile beta up -d --remove-orphans
+else
+  echo "[deploy] MUD_DATABASE_URL_BETA not set; skipping the beta stack"
+fi
+
 echo "[deploy] reload caddy (picks up Caddyfile changes; --no-deps avoids recreating the upstream network)"
 TAG="$TAG" REGISTRY="$REGISTRY" docker compose restart --no-deps caddy
 

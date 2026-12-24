@@ -56,6 +56,15 @@ public sealed class FactoryManager
         factions.LoadFactionsFromJson(ctx.db.LoadFactions(worldId));
         shops.LoadShopsFromJson(ctx.db.LoadShopKeepers(worldId));
 
+        if (ctx.db.LoadWorldVersion() is (int version, string note))
+        {
+            ctx.worldVersion = version;
+            ctx.worldNote = note;
+            Console.Out.WriteLine(note.Length > 0
+                ? $"[FactoryManager] World content version: {version} ({note})."
+                : $"[FactoryManager] World content version: {version}.");
+        }
+
         Console.Out.WriteLine("Database Loaded Successfully.");
     }
 
