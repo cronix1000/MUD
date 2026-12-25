@@ -496,6 +496,37 @@ public sealed class ScriptManager : IDisposable
         }
     }
 
+    public void execute_room_hook(string hook_name, string script_ref, params object[] args)
+    {
+        if (string.IsNullOrEmpty(script_ref))
+        {
+            return;
+        }
+
+        LuaFunction? func = null;
+        string resolved = ResolveScriptPath(script_ref, "room");
+        if (resolved.Length > 0)
+        {
+            func = LoadOrGetScript(script_ref, "room", hook_name);
+        }
+        else if (lua[script_ref] is LuaFunction globalFunc)
+        {
+            func = globalFunc;
+        }
+        else if (lua[hook_name] is LuaFunction hookFunc)
+        {
+            func = hookFunc;
+        }
+
+        if (func is null)
+        {
+            Console.Error.WriteLine($"[ScriptManager] Room hook '{hook_name}' not found: '{script_ref}'");
+            return;
+        }
+
+        execute_hook(func, args);
+    }
+
     public void execute_hook(LuaFunction? func, params object[] args)
     {
         if (func is null)

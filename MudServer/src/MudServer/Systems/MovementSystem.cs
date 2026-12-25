@@ -117,7 +117,7 @@ public sealed class MovementSystem
                         {
                             if (script.scripts_path.TryGetValue("on_enter", out string? onEnter))
                             {
-                                ctx.scripts!.execute_hook(onEnter, entityId, posComponent.roomId);
+                                ctx.scripts!.execute_room_hook("on_enter", onEnter, entityId, posComponent.roomId);
                             }
                         }
                     }
