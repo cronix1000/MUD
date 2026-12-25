@@ -64,7 +64,7 @@ A `using` alias does not cross assemblies, so the test project carries its own c
 - Register bindings with `lua["name"] = delegate`. Lua functions arrive as `LuaFunction` and tables as `LuaTable`.
 - C# members are visible to Lua under their C# names. The four sol2 usertypes (`Stats`, `SkillContext`, `InteractableContext`, `ItemScriptContext`) expose names such as `hp` and `Mana`, so they need adapter objects with exactly those member names.
 - Scripts call `subscribe` while they load, so bindings must be registered before `master_file.lua` runs.
-- `master_file.lua` calls `dofile("scripts/...")` relative to the working directory, exactly as the C++ server does from `/mud` in its container.
+- `master_file.lua` calls `dofile("scripts/...")`; `ScriptManager` resolves those paths against the discovered scripts root's parent, so the server no longer depends on its working directory.
 
 ## Tests
 

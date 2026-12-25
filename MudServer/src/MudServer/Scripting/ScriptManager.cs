@@ -31,35 +31,96 @@ public sealed class ScriptManager : IDisposable
         return (LuaTable)lua.DoString("return {}")[0];
     }
 
+    private static bool IsScriptsRoot(string directory)
+    {
+        if (string.IsNullOrEmpty(directory))
+        {
+            return false;
+        }
+        try
+        {
+            return File.Exists(Path.Combine(directory, "master_file.lua"));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static string DiscoverScriptsRoot()
     {
         string? env = Environment.GetEnvironmentVariable("MUD_SCRIPTS_PATH");
-        if (!string.IsNullOrEmpty(env))
+        if (!string.IsNullOrEmpty(env) && IsScriptsRoot(env))
         {
-            if (Directory.Exists(env))
+            return Path.GetFullPath(env);
+        }
+
+        string baseDir = AppContext.BaseDirectory;
+        string cwd = Environment.CurrentDirectory;
+        foreach (string start in new[] { cwd, baseDir })
+        {
+            DirectoryInfo? directory = new DirectoryInfo(start);
+            while (directory is not null)
             {
-                return Path.GetFullPath(env);
+                string candidate = Path.Combine(directory.FullName, "game", "scripts");
+                if (IsScriptsRoot(candidate))
+                {
+                    return Path.GetFullPath(candidate);
+                }
+                directory = directory.Parent;
             }
         }
 
-        string? exeDir = Path.GetDirectoryName(AppContext.BaseDirectory);
-        for (int i = 0; i < 6 && exeDir is not null; i++)
+        foreach (string root in new[] { baseDir, cwd })
         {
-            string candidate = Path.Combine(exeDir, "scripts");
-            if (Directory.Exists(candidate))
+            string candidate = Path.Combine(root, "scripts");
+            if (IsScriptsRoot(candidate))
             {
                 return Path.GetFullPath(candidate);
             }
-            exeDir = Path.GetDirectoryName(exeDir);
         }
 
-        string cwdScripts = Path.Combine(Environment.CurrentDirectory, "scripts");
-        if (Directory.Exists(cwdScripts))
+        foreach (string start in new[] { cwd, baseDir })
         {
-            return Path.GetFullPath(cwdScripts);
+            DirectoryInfo? directory = new DirectoryInfo(start);
+            while (directory is not null)
+            {
+                string candidate = Path.Combine(directory.FullName, "scripts");
+                if (IsScriptsRoot(candidate))
+                {
+                    return Path.GetFullPath(candidate);
+                }
+                directory = directory.Parent;
+            }
         }
 
         return "";
+    }
+
+    private void InstallDofileResolver()
+    {
+        string baseDir = Path.GetDirectoryName(scriptsRoot) ?? scriptsRoot;
+        lua["__mud_scripts_base"] = baseDir.Replace('\\', '/');
+        lua.DoString(
+            "local base = __mud_scripts_base\n"
+                + "__mud_scripts_base = nil\n"
+                + "local raw_dofile = dofile\n"
+                + "local function is_abs(path)\n"
+                + "  return path:match('^[/\\\\]') ~= nil or path:match('^%a:[/\\\\]') ~= nil\n"
+                + "end\n"
+                + "dofile = function(path)\n"
+                + "  if type(path) == 'string' and not is_abs(path) then\n"
+                + "    local direct = base .. '/' .. path\n"
+                + "    local fn, err = loadfile(direct)\n"
+                + "    if fn then return fn() end\n"
+                + "    local rooted = base .. '/scripts/' .. path\n"
+                + "    local fn2 = loadfile(rooted)\n"
+                + "    if fn2 then return fn2() end\n"
+                + "    error(err, 0)\n"
+                + "  end\n"
+                + "  return raw_dofile(path)\n"
+                + "end\n"
+        );
     }
 
     private string ResolveScriptPath(string path, string kindDir)
@@ -99,11 +160,8 @@ public sealed class ScriptManager : IDisposable
         }
         else
         {
+            InstallDofileResolver();
             Console.Out.WriteLine($"[ScriptManager] Scripts root: {scriptsRoot}");
-            // Make package.path point at the absolute scripts root so that
-            // dofile() chains inside master files (which use CWD-relative
-            // paths like "scripts/skills/alchemy/calcify.lua") work regardless
-            // of the binary's CWD.
             string newPath = Path.Combine(scriptsRoot, "?.lua").Replace('\\', '/');
             if (lua["package"] is LuaTable package && package["path"] is string existing)
             {

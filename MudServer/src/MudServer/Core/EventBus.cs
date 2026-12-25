@@ -19,12 +19,31 @@ public enum EventType
     QuestComplete,
     FactionChange,
     SkillLevelUp,
-    EntityDeath
+    EntityDeath,
+    PlayerMoved,
+    PartyLeaderMoved,
+    PlayerShouted,
+    PlayerSaid,
+    PlayerWhispered,
+    PlayerNewbieChatted,
 }
 
 public abstract record EventData;
 
+public sealed record PlayerSaidEventData(int EntityID, int roomID, string message) : EventData;
+
+public sealed record PlayerNewbieChattedEventData(int EntityID, string message) : EventData;
+
+public sealed record PlayerWhisperedEventData(int EntityID, int targetID, string message)
+    : EventData;
+
+public sealed record PlayerShoutedEventData(int EntityID, string message) : EventData;
+
+public sealed record PartyLeaderMovedEventData(int EntityID) : EventData;
+
 public sealed record RoomEventData(int EntityID, int RoomID) : EventData;
+
+public sealed record PlayerMovedEventData(int EntityID, int RoomID, int x, int y) : EventData;
 
 // Data specific to fighting
 public sealed record CombatEventData(int attackerID, int victimID) : EventData;
@@ -36,19 +55,27 @@ public sealed record PlayerEventData(int player, string name) : EventData;
 
 public sealed record ItemEquippedEventData(int player, int itemId, EquipmentSlot slot) : EventData;
 
-public sealed record ItemUnequippedEventData(int player, int itemId, EquipmentSlot slot) : EventData;
+public sealed record ItemUnequippedEventData(int player, int itemId, EquipmentSlot slot)
+    : EventData;
 
 public sealed record ItemDroppedEventData(int player, int itemId, int roomId) : EventData;
 
-public sealed record PlayerLoggedInData(int playerID, string playerName, int permissionLevel) : EventData;
+public sealed record PlayerLoggedInData(int playerID, string playerName, int permissionLevel)
+    : EventData;
 
 public sealed record XpGainEventData(int playerID, int amount, string source) : EventData;
 
 public sealed record LevelUpEventData(int playerID, int newLevel) : EventData;
 
-public sealed record QuestEventData(int playerID, string questId, string objectiveId, int count) : EventData;
+public sealed record QuestEventData(int playerID, string questId, string objectiveId, int count)
+    : EventData;
 
-public sealed record FactionChangeEventData(int playerID, string factionId, int oldStanding, int newStanding) : EventData;
+public sealed record FactionChangeEventData(
+    int playerID,
+    string factionId,
+    int oldStanding,
+    int newStanding
+) : EventData;
 
 public sealed record SkillLevelUpEventData(int playerID, string skillKey, int newLevel) : EventData;
 

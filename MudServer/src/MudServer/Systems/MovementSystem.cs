@@ -9,9 +9,7 @@ public sealed class MovementSystem
         ctx = c;
     }
 
-    public void SetupListeners()
-    {
-    }
+    public void SetupListeners() { }
 
     public void MovementSystemRun()
     {
@@ -21,20 +19,34 @@ public sealed class MovementSystem
         foreach (EntityID entityId in ctx.registry!.view<MoveIntentComponent>().ToArray())
         {
             MoveIntentComponent? intent = ctx.registry.GetComponent<MoveIntentComponent>(entityId);
-            PositionComponent? posComponent = ctx.registry.GetComponent<PositionComponent>(entityId);
+            PositionComponent? posComponent = ctx.registry.GetComponent<PositionComponent>(
+                entityId
+            );
 
-            if (posComponent is null || intent is null) continue;
+            if (posComponent is null || intent is null)
+                continue;
 
             bool moved = false;
 
             // Portal logic...
             foreach (EntityID portalId in ctx.registry.view<PortalComponent>())
             {
-                PositionComponent? portalPos = ctx.registry.GetComponent<PositionComponent>(portalId);
-                if (portalPos is not null && portalPos.roomId == posComponent.roomId && portalPos.x == posComponent.x && portalPos.y == posComponent.y)
+                PositionComponent? portalPos = ctx.registry.GetComponent<PositionComponent>(
+                    portalId
+                );
+                if (
+                    portalPos is not null
+                    && portalPos.roomId == posComponent.roomId
+                    && portalPos.x == posComponent.x
+                    && portalPos.y == posComponent.y
+                )
                 {
                     PortalComponent? portal = ctx.registry.GetComponent<PortalComponent>(portalId);
-                    if (portal is not null && TextHelperFunctions.StringToDirection(portal.direction_command) == intent.direction)
+                    if (
+                        portal is not null
+                        && TextHelperFunctions.StringToDirection(portal.direction_command)
+                            == intent.direction
+                    )
                     {
                         Direction dir = intent.direction;
                         ctx.worldManager!.AttemptMove(ref dir, posComponent, entityId);
@@ -52,18 +64,43 @@ public sealed class MovementSystem
                 if (result == (int)MoveType.MicroMove) // Normal move
                 {
                     ctx.registry.AddComponent<PositionChangedComponent>(entityId);
+                    EventContext moveEvent = new()
+                    {
+                        data = new PlayerMovedEventData(
+                            entityId,
+                            posComponent.roomId,
+                            posComponent.x,
+                            posComponent.y
+                        ),
+                    };
+                    ctx.eventBus!.Publish(EventType.PlayerMoved, moveEvent);
                 }
                 else if (result == (int)MoveType.MacroMove) // Room change
                 {
-                    EventContext roomEvent = new() { data = new RoomEventData(entityId, posComponent.roomId) };
+                    EventContext roomEvent = new()
+                    {
+                        data = new RoomEventData(entityId, posComponent.roomId),
+                    };
                     ctx.eventBus!.Publish(EventType.RoomEntered, roomEvent);
+                    EventContext moveEvent = new()
+                    {
+                        data = new PlayerMovedEventData(
+                            entityId,
+                            posComponent.roomId,
+                            posComponent.x,
+                            posComponent.y
+                        ),
+                    };
+                    ctx.eventBus!.Publish(EventType.PlayerMoved, moveEvent);
+
                     ctx.registry.AddComponent<PositionChangedComponent>(entityId);
 
                     // Get room entity for script execution
                     EntityID roomEntity = 0;
                     foreach (EntityID ent in ctx.registry.view<RoomIdentityComponent>())
                     {
-                        RoomIdentityComponent? identity = ctx.registry.GetComponent<RoomIdentityComponent>(ent);
+                        RoomIdentityComponent? identity =
+                            ctx.registry.GetComponent<RoomIdentityComponent>(ent);
                         if (identity is not null && identity.roomId == posComponent.roomId)
                         {
                             roomEntity = ent;
@@ -73,7 +110,9 @@ public sealed class MovementSystem
 
                     if (roomEntity != 0)
                     {
-                        ScriptComponent? script = ctx.registry.GetComponent<ScriptComponent>(roomEntity);
+                        ScriptComponent? script = ctx.registry.GetComponent<ScriptComponent>(
+                            roomEntity
+                        );
                         if (script is not null)
                         {
                             if (script.scripts_path.TryGetValue("on_enter", out string? onEnter))
